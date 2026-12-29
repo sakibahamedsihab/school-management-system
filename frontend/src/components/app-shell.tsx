@@ -30,7 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/marks", label: "Marks", icon: FileSpreadsheet },
   { href: "/results", label: "Results", icon: Trophy },
-  { href: "/admit-cards", label: "প্রবেশপত্র", icon: IdCard, adminOnly: true },
+  { href: "/admit-cards", label: "Admit Cards", icon: IdCard, adminOnly: true },
   { href: "/students", label: "Students", icon: Users, adminOnly: true },
   { href: "/teachers", label: "Teachers", icon: UserCheck, adminOnly: true },
   { href: "/academic", label: "Classes", icon: BookOpen, adminOnly: true },

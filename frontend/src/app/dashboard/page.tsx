@@ -47,7 +47,7 @@ const TILES: Tile[] = [
   },
   {
     href: "/admit-cards",
-    label: "প্রবেশপত্র",
+    label: "Admit Cards",
     icon: IdCard,
     bg: "bg-indigo-50 group-hover:bg-indigo-100",
     color: "text-indigo-600",

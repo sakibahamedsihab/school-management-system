@@ -24,13 +24,13 @@ type ExamType =
   | "TUTORIAL_4"
   | "YEARLY";
 
-const EXAM_OPTIONS: { value: ExamType; labelBn: string }[] = [
-  { value: "TUTORIAL_1", labelBn: "টিউটোরিয়াল-১ পরীক্ষা" },
-  { value: "TUTORIAL_2", labelBn: "টিউটোরিয়াল-২ পরীক্ষা" },
-  { value: "HALF_YEARLY", labelBn: "অর্ধবার্ষিক পরীক্ষা" },
-  { value: "TUTORIAL_3", labelBn: "টিউটোরিয়াল-৩ পরীক্ষা" },
-  { value: "TUTORIAL_4", labelBn: "টিউটোরিয়াল-৪ পরীক্ষা" },
-  { value: "YEARLY", labelBn: "বার্ষিক পরীক্ষা" },
+const EXAM_OPTIONS: { value: ExamType; label: string }[] = [
+  { value: "TUTORIAL_1", label: "Tutorial 1" },
+  { value: "TUTORIAL_2", label: "Tutorial 2" },
+  { value: "HALF_YEARLY", label: "Half-Yearly" },
+  { value: "TUTORIAL_3", label: "Tutorial 3" },
+  { value: "TUTORIAL_4", label: "Tutorial 4" },
+  { value: "YEARLY", label: "Yearly" },
 ];
 
 interface AdmitCardData {
@@ -93,7 +93,7 @@ export default function AdmitCardsPage() {
         if (activeYear) setAcademicYearId(activeYear.id);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "তথ্য লোড করা যায়নি");
+        setError(err instanceof Error ? err.message : "Could not load academic data");
       });
   }, [isAdmin]);
 
@@ -114,7 +114,7 @@ export default function AdmitCardsPage() {
       setPreview(res.data);
     } catch (err) {
       setPreview(null);
-      setError(err instanceof Error ? err.message : "প্রবেশপত্রের তথ্য লোড করা যায়নি");
+      setError(err instanceof Error ? err.message : "Could not load admit card data");
     } finally {
       setLoading(false);
     }
@@ -138,7 +138,7 @@ export default function AdmitCardsPage() {
       });
 
       if (!response.ok) {
-        let msg = "প্রবেশপত্র তৈরি করা যায়নি";
+        let msg = "Could not generate admit cards";
         try {
           const payload = (await response.json()) as { error?: { message?: string } };
           if (payload.error?.message) msg = payload.error.message;
@@ -157,7 +157,7 @@ export default function AdmitCardsPage() {
         printWindow.document.write(html);
         printWindow.document.close();
         setMessage(
-          `প্রবেশপত্র প্রস্তুত! (${preview.totalStudents} জন শিক্ষার্থী, ${preview.totalPages} পৃষ্ঠা)। নতুন উইন্ডো থেকে "প্রিন্ট / PDF সংরক্ষণ করুন" বাটনে ক্লিক করুন।`
+          `Admit cards ready! (${preview.totalStudents} students, ${preview.totalPages} A4 page(s)). Use the print button to print or save as PDF.`
         );
       } else {
         // Fallback if popup is blocked: trigger standalone HTML download
@@ -171,12 +171,12 @@ export default function AdmitCardsPage() {
         link.remove();
         URL.revokeObjectURL(url);
         setMessage(
-          `প্রবেশপত্র ফাইল ডাউনলোড হয়েছে (${preview.totalStudents} জন, ${preview.totalPages} পৃষ্ঠা)। ফাইলটি খুলে প্রিন্ট / PDF সংরক্ষণ করুন।`
+          `Admit cards file downloaded (${preview.totalStudents} students, ${preview.totalPages} A4 page(s)). Open it to print or save as PDF.`
         );
       }
     } catch (err) {
       setShowConfirm(false);
-      setError(err instanceof Error ? err.message : "প্রবেশপত্র তৈরি করা যায়নি");
+      setError(err instanceof Error ? err.message : "Could not generate admit cards");
     } finally {
       setGenerating(false);
     }
@@ -184,26 +184,24 @@ export default function AdmitCardsPage() {
 
   if (!authLoading && !isAdmin) {
     return (
-      <AppShell title="প্রবেশপত্র" icon={<IdCard className="h-6 w-6 text-indigo-600" />}>
+      <AppShell title="Admit Cards" icon={<IdCard className="h-6 w-6 text-indigo-600" />}>
         <div className="rounded-3xl border border-red-200 bg-red-50 p-10 text-center text-sm font-bold text-red-700">
-          এই পেজটি শুধুমাত্র Admin-এর জন্য সংরক্ষিত।
+          This page is restricted to Admins only.
         </div>
       </AppShell>
     );
   }
 
   const pages = preview ? paginateCards(preview.cards, 10) : [];
+  const selectedExamLabel = EXAM_OPTIONS.find((opt) => opt.value === examType)?.label ?? examType;
 
   return (
-    <AppShell
-      title="প্রবেশপত্র (Admit Cards)"
-      icon={<IdCard className="h-6 w-6 text-indigo-600" />}
-    >
+    <AppShell title="Admit Cards" icon={<IdCard className="h-6 w-6 text-indigo-600" />}>
       {/* Controls */}
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[1.2fr_0.9fr_1fr_auto]">
         <div>
           <label htmlFor="admit-exam" className="mb-1 block text-xs font-bold text-slate-600">
-            পরীক্ষার নাম *
+            Exam *
           </label>
           <select
             id="admit-exam"
@@ -213,7 +211,7 @@ export default function AdmitCardsPage() {
           >
             {EXAM_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.labelBn}
+                {opt.label}
               </option>
             ))}
           </select>
@@ -221,7 +219,7 @@ export default function AdmitCardsPage() {
 
         <div>
           <label htmlFor="admit-year" className="mb-1 block text-xs font-bold text-slate-600">
-            শিক্ষাবর্ষ *
+            Academic Year *
           </label>
           <select
             id="admit-year"
@@ -239,7 +237,7 @@ export default function AdmitCardsPage() {
 
         <div>
           <label htmlFor="admit-class" className="mb-1 block text-xs font-bold text-slate-600">
-            শ্রেণি *
+            Class *
           </label>
           <select
             id="admit-class"
@@ -247,7 +245,7 @@ export default function AdmitCardsPage() {
             onChange={(e) => setSchoolClassId(e.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900"
           >
-            <option value="">শ্রেণি নির্বাচন করুন...</option>
+            <option value="">Select class...</option>
             {classes.map((cls) => (
               <option key={cls.id} value={cls.id}>
                 {cls.name}
@@ -268,7 +266,7 @@ export default function AdmitCardsPage() {
             ) : (
               <Printer className="h-4 w-4" />
             )}
-            PDF ডাউনলোড / প্রিন্ট
+            Print / Save PDF
           </button>
         </div>
       </div>
@@ -295,19 +293,19 @@ export default function AdmitCardsPage() {
         <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-14 text-center text-slate-400">
           <IdCard className="h-14 w-14" />
           <p className="mt-3 text-sm font-bold text-slate-600">
-            প্রবেশপত্র তৈরি করতে উপরের Dropdown থেকে শ্রেণি নির্বাচন করুন
+            Select a class to preview and generate mini admit cards
           </p>
         </div>
       ) : loading ? (
         <div className="mt-6 flex items-center justify-center gap-2 rounded-2xl bg-white p-10 text-sm font-semibold text-slate-500 shadow-sm">
           <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-          শিক্ষার্থীদের তথ্য লোড হচ্ছে...
+          Loading students...
         </div>
       ) : preview && preview.cards.length === 0 ? (
         <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-14 text-center text-slate-400">
           <Users className="h-14 w-14" />
           <p className="mt-3 text-sm font-bold text-slate-600">
-            নির্বাচিত শ্রেণিতে কোনো সক্রিয় শিক্ষার্থী নেই
+            No active students found in the selected class
           </p>
         </div>
       ) : preview ? (
@@ -316,15 +314,15 @@ export default function AdmitCardsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2 text-xs font-bold">
               <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-indigo-700">
-                মোট শিক্ষার্থী: {preview.totalStudents} জন
+                Students: {preview.totalStudents}
               </span>
               <span className="rounded-full bg-slate-100 px-3 py-1.5 text-slate-700">
-                মোট পৃষ্ঠা: {preview.totalPages} টি (প্রতি পৃষ্ঠায় ১০টি)
+                A4 Pages: {preview.totalPages} (10 per page)
               </span>
               {preview.missingDataCount > 0 ? (
                 <span className="flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1.5 text-amber-800">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  অসম্পূর্ণ তথ্য: {preview.missingDataCount} জন
+                  Missing data: {preview.missingDataCount}
                 </span>
               ) : null}
             </div>
@@ -340,7 +338,7 @@ export default function AdmitCardsPage() {
                 }`}
               >
                 <Eye className="h-3.5 w-3.5" />
-                প্রিভিউ
+                Preview
               </button>
               <button
                 type="button"
@@ -352,7 +350,7 @@ export default function AdmitCardsPage() {
                 }`}
               >
                 <Users className="h-3.5 w-3.5" />
-                তালিকা
+                Students
               </button>
             </div>
           </div>
@@ -362,27 +360,29 @@ export default function AdmitCardsPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[420px] text-left text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
-                      <th className="px-4 py-3">রোল নম্বর</th>
-                      <th className="px-4 py-3">শিক্ষার্থীর নাম</th>
-                      <th className="px-4 py-3">শ্রেণি</th>
-                      <th className="px-4 py-3">অবস্থা</th>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-600">
+                      <th className="px-4 py-3">Roll</th>
+                      <th className="px-4 py-3">Student Name</th>
+                      <th className="px-4 py-3">Class</th>
+                      <th className="px-4 py-3">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {preview.cards.map((card) => (
                       <tr key={card.studentId}>
-                        <td className="px-4 py-3 font-bold text-slate-900">{card.rollLabelBn}</td>
+                        <td className="px-4 py-3 font-mono font-bold text-slate-900">
+                          {card.rollDigits ?? "—"}
+                        </td>
                         <td className="px-4 py-3 font-semibold text-slate-900">{card.fullName}</td>
-                        <td className="px-4 py-3 text-slate-700">{card.classLabelBn}</td>
+                        <td className="px-4 py-3 text-slate-700">{preview.schoolClass.name}</td>
                         <td className="px-4 py-3">
                           {card.hasMissingData ? (
                             <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
-                              তথ্য অসম্পূর্ণ
+                              Incomplete
                             </span>
                           ) : (
                             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                              প্রস্তুত
+                              Ready
                             </span>
                           )}
                         </td>
@@ -393,7 +393,7 @@ export default function AdmitCardsPage() {
               </div>
             </div>
           ) : (
-            /* Scaled A4 Portrait 2×5 Grid Preview */
+            /* Scaled A4 Portrait 2×5 Grid Preview (cards themselves stay in Bengali as printed) */
             <div className="space-y-6">
               {pages.map((pageCards, pageIndex) => (
                 <div
@@ -401,8 +401,10 @@ export default function AdmitCardsPage() {
                   className="overflow-hidden rounded-2xl border border-slate-300 bg-white p-4 shadow-sm"
                 >
                   <div className="mb-3 flex items-center justify-between text-xs font-bold text-slate-500">
-                    <span>পৃষ্ঠা {pageIndex + 1} / {pages.length}</span>
-                    <span>A4 Portrait • {pageCards.length}টি প্রবেশপত্র</span>
+                    <span>
+                      Page {pageIndex + 1} of {pages.length}
+                    </span>
+                    <span>A4 Portrait • {pageCards.length} card(s)</span>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -459,14 +461,14 @@ export default function AdmitCardsPage() {
 
       <ConfirmModal
         open={showConfirm}
-        title="প্রবেশপত্র তৈরি করবেন?"
+        title="Generate Admit Cards?"
         description={
           preview
-            ? `${preview.schoolClass.nameBn} • ${preview.examLabelBn} (${preview.academicYear.nameBn}) — মোট ${preview.totalStudents} জন শিক্ষার্থী, ${preview.totalPages}টি A4 পৃষ্ঠা।`
+            ? `${preview.schoolClass.name} • ${selectedExamLabel} (${preview.academicYear.name}) — ${preview.totalStudents} student(s), ${preview.totalPages} A4 page(s).`
             : undefined
         }
-        confirmLabel="হ্যাঁ, তৈরি করুন"
-        cancelLabel="বাতিল"
+        confirmLabel="Generate PDF"
+        cancelLabel="Cancel"
         variant="primary"
         loading={generating}
         onCancel={() => setShowConfirm(false)}
