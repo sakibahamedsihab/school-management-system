@@ -3,21 +3,19 @@ services:
   - type: web
     name: nbmhs-backend-api
     runtime: node
+    region: singapore
     plan: free
     rootDir: backend
-    buildCommand: npm ci && npx prisma generate && npm run build
-    preDeployCommand: npx prisma migrate deploy
-    startCommand: npm start
+    buildCommand: npm install --include=dev && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 5000
       - key: CORS_ORIGIN
         sync: false # Set to your Vercel frontend URL, e.g. https://your-app.vercel.app
       - key: DATABASE_URL
-        sync: false # Set to your managed PostgreSQL connection URL (Neon / Supabase / Render Postgres)
+        sync: false # Set to your Neon PostgreSQL connection URL (sslmode=require)
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
