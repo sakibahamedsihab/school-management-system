@@ -103,20 +103,76 @@ export async function createStudent(input: CreateStudentInput) {
     select: { id: true },
   });
   if (existing) {
-    throw new AppError(409, "DUPLICATE_STUDENT_CODE", "Student code already exists");
+    throw new AppError(
+      409,
+      "DUPLICATE_STUDENT_CODE",
+      `Student ID "${input.studentCode}" already exists`
+    );
   }
 
-  return prisma.student.create({
-    data: {
-      studentCode: input.studentCode,
-      fullName: input.fullName,
-      dateOfBirth: toDateOrUndefined(input.dateOfBirth),
-      gender: input.gender,
-      guardianName: input.guardianName,
-      guardianPhone: input.guardianPhone,
-      address: input.address,
-      admissionDate: toDateOrUndefined(input.admissionDate),
-    },
+  const schoolClass = await prisma.schoolClass.findUnique({
+    where: { id: input.schoolClassId },
+    select: { id: true, name: true, isActive: true },
+  });
+  if (!schoolClass || !schoolClass.isActive) {
+    throw new AppError(404, "CLASS_NOT_FOUND", "Selected class was not found");
+  }
+
+  const academicYear = input.academicYearId
+    ? await prisma.academicYear.findUnique({
+        where: { id: input.academicYearId },
+        select: { id: true, name: true, year: true },
+      })
+    : await prisma.academicYear.findFirst({
+        where: { isActive: true },
+        orderBy: { year: "desc" },
+        select: { id: true, name: true, year: true },
+      });
+
+  if (!academicYear) {
+    throw new AppError(
+      400,
+      "NO_ACTIVE_ACADEMIC_YEAR",
+      "No active academic year found. Please select or activate an academic year."
+    );
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const student = await tx.student.create({
+      data: {
+        studentCode: input.studentCode,
+        fullName: input.fullName,
+        dateOfBirth: toDateOrUndefined(input.dateOfBirth),
+        gender: input.gender,
+        guardianName: input.guardianName,
+        guardianPhone: input.guardianPhone,
+        address: input.address,
+        admissionDate: toDateOrUndefined(input.admissionDate),
+      },
+    });
+
+    await tx.enrollment.create({
+      data: {
+        studentId: student.id,
+        schoolClassId: schoolClass.id,
+        academicYearId: academicYear.id,
+        rollNumber: input.rollNumber,
+        status: "ACTIVE",
+      },
+    });
+
+    return tx.student.findUniqueOrThrow({
+      where: { id: student.id },
+      include: {
+        enrollments: {
+          orderBy: { academicYear: { year: "desc" } },
+          include: {
+            schoolClass: { select: { id: true, name: true, code: true } },
+            academicYear: { select: { id: true, year: true, name: true } },
+          },
+        },
+      },
+    });
   });
 }
 
