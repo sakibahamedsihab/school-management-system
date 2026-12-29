@@ -3,6 +3,7 @@ import { parsePagination } from "../../lib/pagination.js";
 import {
   createEnrollment,
   createStudent,
+  deleteStudentWithPasswordVerification,
   getStudentById,
   listEnrollments,
   listStudents,
@@ -42,6 +43,15 @@ export const createStudentController: RequestHandler = async (req, res) => {
 export const updateStudentController: RequestHandler = async (req, res) => {
   const student = await updateStudent(String(req.params.id), req.body);
   res.status(200).json({ success: true, data: student });
+};
+
+export const deleteStudentController: RequestHandler = async (req, res) => {
+  const data = await deleteStudentWithPasswordVerification(
+    req.auth!,
+    String(req.params.id),
+    req.body.adminPassword
+  );
+  res.status(200).json({ success: true, data });
 };
 
 export const listEnrollmentsController: RequestHandler = async (req, res) => {
