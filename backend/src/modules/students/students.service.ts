@@ -1,6 +1,8 @@
 import { AppError } from "../../lib/errors.js";
 import { buildPaginatedResult, type PaginationParams } from "../../lib/pagination.js";
+import { verifyPassword } from "../../lib/password.js";
 import { getPrisma } from "../../lib/prisma.js";
+import type { AuthContext } from "../../middleware/auth.js";
 import type {
   CreateEnrollmentInput,
   CreateStudentInput,
@@ -190,6 +192,104 @@ export async function updateStudent(id: string, input: UpdateStudentInput) {
       dateOfBirth: toDateOrNullOrUndefined(input.dateOfBirth),
       admissionDate: toDateOrNullOrUndefined(input.admissionDate),
     },
+  });
+}
+
+export async function deleteStudentWithPasswordVerification(
+  auth: AuthContext,
+  studentId: string,
+  adminPassword: string
+) {
+  if (!auth.roles.includes("ADMIN")) {
+    throw new AppError(403, "FORBIDDEN", "Only an Admin can delete students");
+  }
+
+  const prisma = getPrisma();
+
+  // Reuse existing bcrypt password verification against stored password hash
+  const adminUser = await prisma.user.findUnique({
+    where: { id: auth.userId },
+    select: { id: true, passwordHash: true, status: true },
+  });
+
+  if (!adminUser || adminUser.status !== "ACTIVE") {
+    throw new AppError(401, "UNAUTHORIZED", "Admin account not found or inactive");
+  }
+
+  const isPasswordValid = await verifyPassword(adminPassword, adminUser.passwordHash);
+  if (!isPasswordValid) {
+    throw new AppError(
+      403,
+      "INVALID_ADMIN_PASSWORD",
+      "Incorrect admin password. Student was not deleted."
+    );
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const student = await tx.student.findUnique({
+      where: { id: studentId },
+      select: {
+        id: true,
+        studentCode: true,
+        fullName: true,
+        enrollments: {
+          select: {
+            id: true,
+            _count: {
+              select: {
+                attendances: true,
+                marks: true,
+                publishedResults: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!student) {
+      throw new AppError(404, "NOT_FOUND", "Student not found");
+    }
+
+    let attendanceCount = 0;
+    let marksCount = 0;
+    let publishedResultsCount = 0;
+
+    for (const enrollment of student.enrollments) {
+      attendanceCount += enrollment._count.attendances;
+      marksCount += enrollment._count.marks;
+      publishedResultsCount += enrollment._count.publishedResults;
+    }
+
+    // Never cascade delete historical academic records
+    if (attendanceCount > 0 || marksCount > 0 || publishedResultsCount > 0) {
+      const parts: string[] = [];
+      if (attendanceCount > 0) parts.push(`${attendanceCount} attendance`);
+      if (marksCount > 0) parts.push(`${marksCount} marks`);
+      if (publishedResultsCount > 0) parts.push(`${publishedResultsCount} published results`);
+      throw new AppError(
+        409,
+        "STUDENT_HAS_RELATED_RECORDS",
+        `Cannot delete "${student.fullName}" because related records exist (${parts.join(", ")}). Historical academic records are protected.`
+      );
+    }
+
+    if (student.enrollments.length > 0) {
+      await tx.enrollment.deleteMany({
+        where: { studentId: student.id },
+      });
+    }
+
+    await tx.student.delete({
+      where: { id: student.id },
+    });
+
+    return {
+      deleted: true,
+      studentId: student.id,
+      studentCode: student.studentCode,
+      fullName: student.fullName,
+    };
   });
 }
 

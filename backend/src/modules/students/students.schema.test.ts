@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createStudentSchema } from "./students.schema.js";
+import { createStudentSchema, deleteStudentSchema } from "./students.schema.js";
 
 describe("students.schema", () => {
   it("accepts a valid student payload with required class assignment", () => {
@@ -55,5 +55,11 @@ describe("students.schema", () => {
       schoolClassId: "   ",
     });
     assert.equal(blank.success, false);
+  });
+
+  it("requires adminPassword for student deletion", () => {
+    assert.equal(deleteStudentSchema.safeParse({}).success, false);
+    assert.equal(deleteStudentSchema.safeParse({ adminPassword: "" }).success, false);
+    assert.equal(deleteStudentSchema.safeParse({ adminPassword: "secret" }).success, true);
   });
 });

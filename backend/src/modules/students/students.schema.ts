@@ -39,7 +39,12 @@ export const promoteStudentSchema = z.object({
   newRollNumber: z.coerce.number().int().positive().optional(),
 });
 
+export const deleteStudentSchema = z.object({
+  adminPassword: z.string().min(1, "Admin password is required"),
+});
+
 export type CreateStudentInput = z.infer<typeof createStudentSchema>;
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 export type CreateEnrollmentInput = z.infer<typeof createEnrollmentSchema>;
 export type PromoteStudentInput = z.infer<typeof promoteStudentSchema>;
+export type DeleteStudentInput = z.infer<typeof deleteStudentSchema>;

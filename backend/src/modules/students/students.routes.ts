@@ -5,6 +5,7 @@ import { validateBody } from "../../middleware/validate.js";
 import {
   createEnrollmentController,
   createStudentController,
+  deleteStudentController,
   getStudentController,
   listEnrollmentsController,
   listStudentsController,
@@ -14,6 +15,7 @@ import {
 import {
   createEnrollmentSchema,
   createStudentSchema,
+  deleteStudentSchema,
   promoteStudentSchema,
   updateStudentSchema,
 } from "./students.schema.js";
@@ -29,6 +31,12 @@ studentsRouter.patch(
   requireAdmin,
   validateBody(updateStudentSchema),
   updateStudentController
+);
+studentsRouter.delete(
+  "/:id",
+  requireAdmin,
+  validateBody(deleteStudentSchema),
+  deleteStudentController
 );
 
 export const enrollmentsRouter = Router();
