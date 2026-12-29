@@ -34,7 +34,10 @@ export default function LoginPage() {
           <span className="flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-600 text-white shadow-md shadow-blue-200">
             <GraduationCap className="h-11 w-11" />
           </span>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">Sign In</h1>
+          <h1 className="mt-4 text-center text-xl font-bold text-slate-900">
+            Nababer Bag Model High School
+          </h1>
+          <p className="mt-1 text-sm font-medium text-slate-500">Sign In</p>
         </div>
 
         {error ? (

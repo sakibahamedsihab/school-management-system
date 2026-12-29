@@ -46,7 +46,7 @@ export function renderReportCardHtml(
   meta: ReportCardMeta
 ): string {
   const { enrollment, result } = snapshot;
-  const schoolName = meta.schoolName ?? "School Management System";
+  const schoolName = meta.schoolName ?? "Nababer Bag Model High School";
   const publishedDate = meta.publishedAt
     ? new Date(meta.publishedAt).toISOString().slice(0, 10)
     : "Draft Preview";

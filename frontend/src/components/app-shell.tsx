@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { useAuth } from "@/features/auth/auth-context";
 
 interface NavItem {
@@ -45,6 +46,7 @@ export function AppShell({
   const { user, loading, isAdmin, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -70,8 +72,8 @@ export function AppShell({
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
               <GraduationCap className="h-6 w-6" />
             </span>
-            <span className="hidden text-lg font-bold text-slate-900 sm:inline">
-              School App
+            <span className="hidden text-base font-bold text-slate-900 sm:inline">
+              Nababer Bag Model High School
             </span>
           </Link>
 
@@ -81,10 +83,7 @@ export function AppShell({
             </span>
             <button
               type="button"
-              onClick={async () => {
-                await logout();
-                router.replace("/login");
-              }}
+              onClick={() => setConfirmLogout(true)}
               aria-label="Sign out"
               className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
             >
@@ -127,6 +126,20 @@ export function AppShell({
         </div>
         {children}
       </main>
+
+      <ConfirmModal
+        open={confirmLogout}
+        title="Sign Out?"
+        description="Are you sure you want to exit your account?"
+        confirmLabel="Sign Out"
+        variant="warning"
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={async () => {
+          setConfirmLogout(false);
+          await logout();
+          router.replace("/login");
+        }}
+      />
     </div>
   );
 }

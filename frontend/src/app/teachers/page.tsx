@@ -3,6 +3,7 @@
 import { CheckCircle2, Plus, UserCheck, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { apiRequest } from "@/lib/api";
 import type { AcademicYear, ApiSuccess, SchoolClass, TeacherItem } from "@/lib/types";
 
@@ -23,6 +24,13 @@ export default function TeachersPage() {
   const [assignYearId, setAssignYearId] = useState("");
   const [assignClassIds, setAssignClassIds] = useState<string[]>([]);
   const [savingAssign, setSavingAssign] = useState(false);
+
+  // Confirm remove assignment modal state
+  const [removeTarget, setRemoveTarget] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,18 +164,24 @@ export default function TeachersPage() {
     }
   }
 
-  async function handleRemoveAssignment(assignmentId: string, label: string) {
+  async function confirmRemoveAssignment() {
+    if (!removeTarget) return;
+    setRemoving(true);
     setMessage(null);
     setError(null);
     try {
-      await apiRequest(`/assignments/class-teachers/${assignmentId}`, {
+      await apiRequest(`/assignments/class-teachers/${removeTarget.id}`, {
         method: "PATCH",
         body: JSON.stringify({ isActive: false }),
       });
-      setMessage(`Removed ${label}`);
+      setMessage(`Removed ${removeTarget.label}`);
+      setRemoveTarget(null);
       await loadData();
     } catch (err) {
+      setRemoveTarget(null);
       setError(err instanceof Error ? err.message : "Could not remove");
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -291,10 +305,10 @@ export default function TeachersPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          void handleRemoveAssignment(
-                            a.id,
-                            `${a.schoolClass.name} from ${t.fullName}`
-                          )
+                          setRemoveTarget({
+                            id: a.id,
+                            label: `${a.schoolClass.name} (${a.academicYear.name}) from ${t.fullName}`,
+                          })
                         }
                         aria-label={`Remove ${a.schoolClass.name}`}
                         className="rounded-full p-0.5 hover:bg-rose-200"
@@ -405,6 +419,21 @@ export default function TeachersPage() {
           </form>
         </div>
       ) : null}
+
+      <ConfirmModal
+        open={Boolean(removeTarget)}
+        title="Remove Class Teacher?"
+        description={
+          removeTarget
+            ? `Are you sure you want to remove ${removeTarget.label}?`
+            : undefined
+        }
+        confirmLabel="Remove"
+        variant="danger"
+        loading={removing}
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={confirmRemoveAssignment}
+      />
     </AppShell>
   );
 }

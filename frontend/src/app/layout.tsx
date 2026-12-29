@@ -4,8 +4,8 @@ import { AuthProvider } from "@/features/auth/auth-context";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "School Management System",
-  description: "Academic, attendance, examination, and result management system.",
+  title: "Nababer Bag Model High School",
+  description: "Academic, attendance, examination, and result management system for Nababer Bag Model High School.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/icon.svg",

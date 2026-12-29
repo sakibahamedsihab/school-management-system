@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { useAuth } from "@/features/auth/auth-context";
 import { API_BASE_URL, apiRequest } from "@/lib/api";
 import type { AcademicYear, ApiSuccess, SchoolClass } from "@/lib/types";
@@ -74,6 +75,13 @@ export default function ResultsPage() {
   const [publishedMap, setPublishedMap] = useState<Record<string, PublishedResultItem>>({});
   const [preview, setPreview] = useState<PreviewData | null>(null);
   const [allowIncomplete, setAllowIncomplete] = useState(false);
+  const [publishTarget, setPublishTarget] = useState<{
+    enrollmentId: string;
+    studentName: string;
+    isRepublish: boolean;
+  } | null>(null);
+  const [showMeritModal, setShowMeritModal] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -134,22 +142,29 @@ export default function ResultsPage() {
     }
   }
 
-  async function handlePublish(enrollmentId: string) {
+  async function confirmPublish() {
+    if (!publishTarget) return;
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
       await apiRequest("/results/publish", {
         method: "POST",
-        body: JSON.stringify({ enrollmentId, allowIncomplete }),
+        body: JSON.stringify({ enrollmentId: publishTarget.enrollmentId, allowIncomplete }),
       });
-      setMessage("Result published!");
+      setMessage(`Published result for ${publishTarget.studentName}!`);
+      setPublishTarget(null);
       await loadClassResults();
     } catch (err) {
+      setPublishTarget(null);
       setError(err instanceof Error ? err.message : "Could not publish");
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function handleRankMerit() {
+  async function confirmRankMerit() {
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
@@ -161,9 +176,13 @@ export default function ResultsPage() {
         }
       );
       setMessage(`Ranked ${res.data.updatedCount} student(s)!`);
+      setShowMeritModal(false);
       await loadClassResults();
     } catch (err) {
+      setShowMeritModal(false);
       setError(err instanceof Error ? err.message : "Could not rank merit");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -208,7 +227,7 @@ export default function ResultsPage() {
             </label>
             <button
               type="button"
-              onClick={handleRankMerit}
+              onClick={() => setShowMeritModal(true)}
               className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-600"
             >
               <Award className="h-4 w-4" />
@@ -267,7 +286,13 @@ export default function ResultsPage() {
                 {isAdmin ? (
                   <button
                     type="button"
-                    onClick={() => handlePublish(enr.id)}
+                    onClick={() =>
+                      setPublishTarget({
+                        enrollmentId: enr.id,
+                        studentName: enr.student.fullName,
+                        isRepublish: Boolean(pub),
+                      })
+                    }
                     className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700"
                   >
                     <Send className="h-4 w-4" />
@@ -383,6 +408,36 @@ export default function ResultsPage() {
           </div>
         </div>
       ) : null}
+
+      <ConfirmModal
+        open={Boolean(publishTarget)}
+        title={publishTarget?.isRepublish ? "Republish Result?" : "Publish Result?"}
+        description={
+          publishTarget
+            ? `Publish result snapshot for ${publishTarget.studentName}?${
+                publishTarget.isRepublish
+                  ? " The previous version will be kept as history."
+                  : ""
+              }`
+            : undefined
+        }
+        confirmLabel={publishTarget?.isRepublish ? "Republish" : "Publish"}
+        variant="primary"
+        loading={busy}
+        onCancel={() => setPublishTarget(null)}
+        onConfirm={confirmPublish}
+      />
+
+      <ConfirmModal
+        open={showMeritModal}
+        title="Recalculate Class Merit?"
+        description="Updates merit ranks (1, 2, 2, 4) for all published results in this class using total marks across all 6 exams."
+        confirmLabel="Rank Merit"
+        variant="warning"
+        loading={busy}
+        onCancel={() => setShowMeritModal(false)}
+        onConfirm={confirmRankMerit}
+      />
     </AppShell>
   );
 }

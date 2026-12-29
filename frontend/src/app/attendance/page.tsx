@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { useAuth } from "@/features/auth/auth-context";
 import { apiRequest } from "@/lib/api";
 import type { AcademicYear, ApiSuccess, SchoolClass } from "@/lib/types";
@@ -85,6 +86,7 @@ export default function AttendancePage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [overrideTarget, setOverrideTarget] = useState<{
     attendanceId: string;
     studentName: string;
@@ -265,9 +267,11 @@ export default function AttendancePage() {
           })),
         }),
       });
+      setShowSubmitModal(false);
       setMessage("Saved! You have 30 min to edit.");
       await loadRoster();
     } catch (err) {
+      setShowSubmitModal(false);
       setError(err instanceof Error ? err.message : "Could not save");
     } finally {
       setSaving(false);
@@ -520,7 +524,7 @@ export default function AttendancePage() {
                 <button
                   type="button"
                   disabled={saving || isFutureDate}
-                  onClick={submitBatch}
+                  onClick={() => setShowSubmitModal(true)}
                   className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-4 text-lg font-bold text-white shadow-md shadow-emerald-200 transition hover:bg-emerald-700 disabled:opacity-60"
                 >
                   <Send className="h-5 w-5" />
@@ -626,6 +630,17 @@ export default function AttendancePage() {
           </form>
         </div>
       ) : null}
+
+      <ConfirmModal
+        open={showSubmitModal}
+        title="Submit Attendance?"
+        description={`Date: ${date} • Present: ${presentCount}, Absent: ${absentCount}. You can edit for 30 minutes after submitting.`}
+        confirmLabel="Submit"
+        variant="primary"
+        loading={saving}
+        onCancel={() => setShowSubmitModal(false)}
+        onConfirm={submitBatch}
+      />
     </AppShell>
   );
 }

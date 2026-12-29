@@ -8,8 +8,8 @@ export default function HomePage() {
         <span className="flex h-24 w-24 items-center justify-center rounded-3xl bg-blue-600 text-white shadow-lg shadow-blue-200">
           <GraduationCap className="h-14 w-14" />
         </span>
-        <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900">
-          School App
+        <h1 className="mt-6 text-2xl font-bold tracking-tight text-slate-900">
+          Nababer Bag Model High School
         </h1>
         <Link
           href="/login"
