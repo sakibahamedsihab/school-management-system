@@ -6,7 +6,13 @@ import {
   assertCanOverrideSubmittedMarks,
   isAdmin,
 } from "../assignments/authorization.service.js";
-import type { AdminOverrideMarkInput, SaveMarksBatchInput } from "./marks.schema.js";
+import type {
+  AdminOverrideMarkInput,
+  AdminUnlockAssessmentInput,
+  MarkEntryInput,
+  SaveMarksBatchInput,
+  SubmitMarksInput,
+} from "./marks.schema.js";
 
 async function loadAssessmentWithScope(assessmentId: string) {
   const prisma = getPrisma();
@@ -33,6 +39,53 @@ async function loadAssessmentWithScope(assessmentId: string) {
   }
 
   return assessment;
+}
+
+async function validateEntriesForAssessment(
+  assessment: {
+    maxMarks: number;
+    subject: { schoolClassId: string };
+    exam: { academicYearId: string };
+  },
+  entries: MarkEntryInput[]
+): Promise<void> {
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (seen.has(entry.enrollmentId)) {
+      throw new AppError(
+        400,
+        "DUPLICATE_ENROLLMENT_ENTRY",
+        `Duplicate mark entry for enrollment ${entry.enrollmentId}`
+      );
+    }
+    seen.add(entry.enrollmentId);
+
+    if (entry.obtainedMarks !== null && entry.obtainedMarks > assessment.maxMarks) {
+      throw new AppError(
+        400,
+        "MARKS_OUT_OF_RANGE",
+        `Marks cannot exceed ${assessment.maxMarks}`
+      );
+    }
+  }
+
+  const prisma = getPrisma();
+  const validEnrollments = await prisma.enrollment.findMany({
+    where: {
+      id: { in: Array.from(seen) },
+      schoolClassId: assessment.subject.schoolClassId,
+      academicYearId: assessment.exam.academicYearId,
+      status: "ACTIVE",
+    },
+    select: { id: true },
+  });
+  if (validEnrollments.length !== seen.size) {
+    throw new AppError(
+      400,
+      "INVALID_ENROLLMENTS",
+      "One or more enrollments do not belong to this active class roster"
+    );
+  }
 }
 
 export async function getAssessmentMarksRoster(auth: AuthContext, assessmentId: string) {
@@ -121,45 +174,9 @@ export async function saveMarksBatch(
     );
   }
 
-  // Validate bounds against assessment maxMarks (0 <= mark <= maxMarks, or null for missing)
-  const seen = new Set<string>();
-  for (const entry of input.entries) {
-    if (seen.has(entry.enrollmentId)) {
-      throw new AppError(
-        400,
-        "DUPLICATE_ENROLLMENT_ENTRY",
-        `Duplicate mark entry for enrollment ${entry.enrollmentId}`
-      );
-    }
-    seen.add(entry.enrollmentId);
-
-    if (entry.obtainedMarks !== null && entry.obtainedMarks > assessment.maxMarks) {
-      throw new AppError(
-        400,
-        "MARKS_OUT_OF_RANGE",
-        `Marks for enrollment ${entry.enrollmentId} cannot exceed ${assessment.maxMarks}`
-      );
-    }
-  }
+  await validateEntriesForAssessment(assessment, input.entries);
 
   const prisma = getPrisma();
-  const validEnrollments = await prisma.enrollment.findMany({
-    where: {
-      id: { in: Array.from(seen) },
-      schoolClassId: assessment.subject.schoolClassId,
-      academicYearId: assessment.exam.academicYearId,
-      status: "ACTIVE",
-    },
-    select: { id: true },
-  });
-  if (validEnrollments.length !== seen.size) {
-    throw new AppError(
-      400,
-      "INVALID_ENROLLMENTS",
-      "One or more enrollments do not belong to this active class roster"
-    );
-  }
-
   const saved = await prisma.$transaction(async (tx) => {
     const results = [];
     for (const entry of input.entries) {
@@ -178,7 +195,7 @@ export async function saveMarksBatch(
           assessmentId,
           enrollmentId: entry.enrollmentId,
           obtainedMarks: entry.obtainedMarks,
-          status: "DRAFT",
+          status: assessment.status === "DRAFT" ? "DRAFT" : assessment.status,
           enteredById: auth.userId,
         },
         select: {
@@ -203,7 +220,11 @@ export async function saveMarksBatch(
   };
 }
 
-export async function submitAndLockMarks(auth: AuthContext, assessmentId: string) {
+export async function submitAndLockMarks(
+  auth: AuthContext,
+  assessmentId: string,
+  input: SubmitMarksInput = { allowMissing: true }
+) {
   const assessment = await loadAssessmentWithScope(assessmentId);
   await assertCanAccessSubjectMarks(
     auth,
@@ -216,10 +237,72 @@ export async function submitAndLockMarks(auth: AuthContext, assessmentId: string
     throw new AppError(409, "ALREADY_SUBMITTED", "Assessment marks are already submitted and locked");
   }
 
+  // Validate any unsaved entries passed with the submit request
+  if (input.entries && input.entries.length > 0) {
+    await validateEntriesForAssessment(assessment, input.entries);
+  }
+
   const now = new Date();
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    // Atomically save any unsaved entries before locking so marks are NEVER lost
+    if (input.entries && input.entries.length > 0) {
+      for (const entry of input.entries) {
+        await tx.mark.upsert({
+          where: {
+            assessmentId_enrollmentId: {
+              assessmentId,
+              enrollmentId: entry.enrollmentId,
+            },
+          },
+          update: {
+            obtainedMarks: entry.obtainedMarks,
+            updatedById: auth.userId,
+          },
+          create: {
+            assessmentId,
+            enrollmentId: entry.enrollmentId,
+            obtainedMarks: entry.obtainedMarks,
+            status: "DRAFT",
+            enteredById: auth.userId,
+          },
+        });
+      }
+    }
+
+    // Prevent locking an empty sheet (0 entered marks)
+    const enteredCount = await tx.mark.count({
+      where: {
+        assessmentId,
+        obtainedMarks: { not: null },
+      },
+    });
+    if (enteredCount === 0) {
+      throw new AppError(
+        400,
+        "NO_MARKS_ENTERED",
+        "Cannot lock an empty sheet. Please enter at least one student mark first."
+      );
+    }
+
+    if (!input.allowMissing) {
+      const activeCount = await tx.enrollment.count({
+        where: {
+          schoolClassId: assessment.subject.schoolClassId,
+          academicYearId: assessment.exam.academicYearId,
+          status: "ACTIVE",
+        },
+      });
+      if (enteredCount < activeCount) {
+        throw new AppError(
+          400,
+          "MISSING_MARKS",
+          `Cannot lock with ${activeCount - enteredCount} missing mark(s).`
+        );
+      }
+    }
+
     await tx.mark.updateMany({
       where: { assessmentId },
       data: {
@@ -241,8 +324,49 @@ export async function submitAndLockMarks(auth: AuthContext, assessmentId: string
     return {
       assessmentId: lockedAssessment.id,
       status: lockedAssessment.status,
+      enteredCount,
       submittedAt: lockedAssessment.submittedAt,
       lockedAt: lockedAssessment.lockedAt,
+    };
+  });
+}
+
+export async function adminUnlockAssessment(
+  auth: AuthContext,
+  assessmentId: string,
+  input: AdminUnlockAssessmentInput
+) {
+  assertCanOverrideSubmittedMarks(auth, input.reason);
+
+  const assessment = await loadAssessmentWithScope(assessmentId);
+  if (assessment.status === "DRAFT") {
+    throw new AppError(409, "ALREADY_DRAFT", "Assessment is already unlocked for editing");
+  }
+
+  const prisma = getPrisma();
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.assessment.update({
+      where: { id: assessmentId },
+      data: {
+        status: "DRAFT",
+        lockedAt: null,
+      },
+    });
+
+    await tx.mark.updateMany({
+      where: { assessmentId },
+      data: {
+        status: "DRAFT",
+        updatedById: auth.userId,
+      },
+    });
+
+    return {
+      assessmentId: updated.id,
+      status: updated.status,
+      reason: input.reason,
+      unlockedBy: auth.userId,
+      unlockedAt: new Date().toISOString(),
     };
   });
 }

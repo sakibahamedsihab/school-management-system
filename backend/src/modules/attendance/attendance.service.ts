@@ -16,6 +16,10 @@ function parseIsoDate(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00.000Z`);
 }
 
+function getTodayIsoUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export async function getClassAttendanceRoster(
   auth: AuthContext,
   schoolClassId: string,
@@ -92,6 +96,14 @@ export async function submitAttendanceBatch(
   input: SubmitAttendanceBatchInput
 ) {
   await assertCanAccessClassAttendance(auth, input.schoolClassId, input.academicYearId);
+
+  if (input.date > getTodayIsoUtc()) {
+    throw new AppError(
+      400,
+      "FUTURE_DATE_NOT_ALLOWED",
+      "Cannot submit attendance for a future date"
+    );
+  }
 
   const prisma = getPrisma();
   const date = parseIsoDate(input.date);

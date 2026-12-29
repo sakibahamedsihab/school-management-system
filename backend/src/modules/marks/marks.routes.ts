@@ -7,11 +7,17 @@ import {
 import { validateBody } from "../../middleware/validate.js";
 import {
   adminOverrideMarkController,
+  adminUnlockAssessmentController,
   getAssessmentMarksController,
   saveMarksBatchController,
   submitMarksController,
 } from "./marks.controller.js";
-import { adminOverrideMarkSchema, saveMarksBatchSchema } from "./marks.schema.js";
+import {
+  adminOverrideMarkSchema,
+  adminUnlockAssessmentSchema,
+  saveMarksBatchSchema,
+  submitMarksSchema,
+} from "./marks.schema.js";
 
 export const marksRouter = Router();
 
@@ -32,7 +38,16 @@ marksRouter.post(
   "/assessments/:assessmentId/marks/submit",
   requireAuth,
   requireTeacherOrAdmin,
+  validateBody(submitMarksSchema),
   submitMarksController
+);
+marksRouter.post(
+  "/assessments/:assessmentId/marks/unlock",
+  requireAuth,
+  requireTeacherOrAdmin,
+  validateBody(adminUnlockAssessmentSchema),
+  requireAdminMarkOverride,
+  adminUnlockAssessmentController
 );
 marksRouter.patch(
   "/marks/:markId/override",
