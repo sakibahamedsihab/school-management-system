@@ -185,12 +185,35 @@ export async function updateStudent(id: string, input: UpdateStudentInput) {
     throw new AppError(404, "NOT_FOUND", "Student not found");
   }
 
+  if (input.studentCode !== undefined && input.studentCode !== existing.studentCode) {
+    const duplicate = await prisma.student.findUnique({
+      where: { studentCode: input.studentCode },
+      select: { id: true },
+    });
+    if (duplicate && duplicate.id !== id) {
+      throw new AppError(
+        409,
+        "DUPLICATE_STUDENT_CODE",
+        `Student ID "${input.studentCode}" already exists`
+      );
+    }
+  }
+
   return prisma.student.update({
     where: { id },
     data: {
       ...input,
       dateOfBirth: toDateOrNullOrUndefined(input.dateOfBirth),
       admissionDate: toDateOrNullOrUndefined(input.admissionDate),
+    },
+    include: {
+      enrollments: {
+        orderBy: { academicYear: { year: "desc" } },
+        include: {
+          schoolClass: { select: { id: true, name: true, code: true } },
+          academicYear: { select: { id: true, year: true, name: true } },
+        },
+      },
     },
   });
 }

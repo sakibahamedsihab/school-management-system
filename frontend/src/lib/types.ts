@@ -75,8 +75,12 @@ export interface StudentItem {
   id: string;
   studentCode: string;
   fullName: string;
+  dateOfBirth: string | null;
+  gender: string | null;
   guardianName: string | null;
   guardianPhone: string | null;
+  address: string | null;
+  admissionDate: string | null;
   isActive: boolean;
   enrollments: {
     id: string;
