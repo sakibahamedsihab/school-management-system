@@ -54,24 +54,24 @@
 
 ### Task 0.3: Configure PostgreSQL
 
-- [ ] Install PostgreSQL and pgAdmin.
-- [ ] Create the `school_management` database.
-- [ ] Record username/password/host/port securely.
-- [ ] Put `DATABASE_URL` only in `backend/.env`.
-- [ ] Ensure `.env` is ignored by Git.
+- [x] Install PostgreSQL and pgAdmin.
+- [x] Create the `school_management` database.
+- [x] Record username/password/host/port securely.
+- [x] Put `DATABASE_URL` only in `backend/.env`.
+- [x] Ensure `.env` is ignored by Git.
 
 **Acceptance:** pgAdmin connects and backend environment is configured securely.
 
 ### Task 0.4: Configure Prisma 7
 
-- [ ] Install Prisma 7, Prisma Client, `@prisma/adapter-pg`, and `pg` in `backend/`.
-- [ ] Initialize Prisma with PostgreSQL.
-- [ ] Review the generated Prisma config filename and schema path.
-- [ ] Configure the datasource URL using the installed Prisma 7 convention.
-- [ ] Instantiate Prisma Client with the PostgreSQL adapter.
-- [ ] Run `npx prisma validate`.
+- [x] Install Prisma 7, Prisma Client, `@prisma/adapter-pg`, and `pg` in `backend/`.
+- [x] Initialize Prisma with PostgreSQL.
+- [x] Review the generated Prisma config filename and schema path.
+- [x] Configure the datasource URL using the installed Prisma 7 convention.
+- [x] Instantiate Prisma Client with the PostgreSQL adapter.
+- [x] Run `npx prisma validate`.
 - [ ] Run the first migration when the initial schema is ready.
-- [ ] Add an Express database health check.
+- [x] Add an Express database health check.
 
 **Acceptance:** Express executes a database query and `/api/v1/health` reports API/database status.
 

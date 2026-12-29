@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
+import { checkDatabaseHealth } from "./lib/prisma.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 
 export function createApp() {
@@ -16,15 +17,18 @@ export function createApp() {
   );
   app.use(express.json({ limit: "1mb" }));
 
-  app.get("/api/v1/health", (_req, res) => {
-    res.status(200).json({
-      success: true,
+  app.get("/api/v1/health", async (_req, res) => {
+    const database = await checkDatabaseHealth();
+    const isHealthy = database === "connected";
+
+    res.status(isHealthy ? 200 : 503).json({
+      success: isHealthy,
       data: {
-        status: "ok",
+        status: isHealthy ? "ok" : "degraded",
         service: "school-management-api",
         environment: env.NODE_ENV,
         timestamp: new Date().toISOString(),
-        database: env.DATABASE_URL ? "configured" : "not_configured",
+        database,
       },
     });
   });
