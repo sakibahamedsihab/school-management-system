@@ -7,6 +7,7 @@ import { checkDatabaseHealth } from "./lib/prisma.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { academicRouter } from "./modules/academic/academic.routes.js";
 import { assignmentsRouter } from "./modules/assignments/assignments.routes.js";
+import { attendanceRouter } from "./modules/attendance/attendance.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { enrollmentsRouter, studentsRouter } from "./modules/students/students.routes.js";
 import { teachersRouter } from "./modules/teachers/teachers.routes.js";
@@ -44,6 +45,7 @@ export function createApp() {
   app.use("/api/v1", academicRouter);
   app.use("/api/v1/teachers", teachersRouter);
   app.use("/api/v1/assignments", assignmentsRouter);
+  app.use("/api/v1/attendance", attendanceRouter);
   app.use("/api/v1/students", studentsRouter);
   app.use("/api/v1/enrollments", enrollmentsRouter);
 

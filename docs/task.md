@@ -133,15 +133,15 @@
 
 ## Phase 3 — Attendance
 
-- [ ] Fetch the full roster for the authenticated class teacher's assigned class.
-- [ ] Record one daily attendance batch for the whole class.
-- [ ] Support only `PRESENT` and `ABSENT` statuses.
-- [ ] Prevent duplicate attendance for an enrollment/date.
-- [ ] Store submitter and timestamps.
-- [ ] Enforce the 30-minute teacher edit window on the backend.
-- [ ] Add audited Admin correction if approved by school policy.
+- [x] Fetch the full roster for the authenticated class teacher's assigned class.
+- [x] Record one daily attendance batch for the whole class.
+- [x] Support only `PRESENT` and `ABSENT` statuses.
+- [x] Prevent duplicate attendance for an enrollment/date.
+- [x] Store submitter and timestamps.
+- [x] Enforce the 30-minute teacher edit window on the backend.
+- [x] Add audited Admin correction if approved by school policy.
 - [ ] Build date selection and full-class attendance UI.
-- [ ] Add daily, monthly, yearly, and individual attendance reports/percentages.
+- [x] Add daily, monthly, yearly, and individual attendance reports/percentages.
 
 **Acceptance:** Assigned class teacher can submit and edit attendance within 30 minutes; unauthorized teachers cannot access or modify it.
 
