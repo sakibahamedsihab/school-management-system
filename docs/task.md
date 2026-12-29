@@ -180,13 +180,13 @@
 
 ## Phase 6 — Individual PDF Report Card
 
-- [ ] Create an English report-card template.
-- [ ] Show all six assessments in one report card.
-- [ ] Show subject-wise marks and totals; add overall fields according to approved design.
+- [x] Create an English report-card template.
+- [x] Show all six assessments in one report card.
+- [x] Show subject-wise marks and totals; add overall fields according to approved design.
 - [ ] Generate an individual student's PDF through an authorized backend endpoint.
 - [ ] Add school branding and final approved fields when supplied.
-- [ ] Test page size, margins, page breaks, and long student names.
-- [ ] Ensure PDF uses the correct published result snapshot.
+- [x] Test page size, margins, page breaks, and long student names.
+- [x] Ensure PDF uses the correct published result snapshot.
 
 **Acceptance:** An authorized Admin/teacher can generate the correct individual student's English report-card PDF. Exact final layout is subject to later approval.
 
