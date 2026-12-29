@@ -2,20 +2,37 @@
 
 import { GraduationCap, Lock, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { user, loading, login, sessionExpired, clearSessionExpired } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!loading && user) {
+      router.replace("/dashboard");
+    }
+  }, [loading, user, router]);
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-blue-50 to-slate-50">
+        <span className="flex h-20 w-20 animate-pulse items-center justify-center rounded-3xl bg-blue-600 text-white shadow-md shadow-blue-200">
+          <GraduationCap className="h-11 w-11" />
+        </span>
+      </main>
+    );
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    clearSessionExpired();
     setSubmitting(true);
     try {
       await login(email, password);
@@ -39,6 +56,15 @@ export default function LoginPage() {
           </h1>
           <p className="mt-1 text-sm font-medium text-slate-500">Sign In</p>
         </div>
+
+        {sessionExpired && !error ? (
+          <div
+            role="status"
+            className="mt-5 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-sm font-medium text-amber-800"
+          >
+            Your session expired. Please sign in again.
+          </div>
+        ) : null}
 
         {error ? (
           <div

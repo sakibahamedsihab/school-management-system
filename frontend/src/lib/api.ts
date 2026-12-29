@@ -21,9 +21,53 @@ export interface ApiErrorPayload {
   };
 }
 
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+// Single-flight refresh mutex prevents race conditions when multiple requests
+// receive 401 simultaneously (backend uses refresh-token rotation + reuse detection).
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshSession(): Promise<boolean> {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client: "web" }),
+        credentials: "include",
+        cache: "no-store",
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+const NO_REFRESH_PATHS = new Set(["/auth/login", "/auth/refresh", "/auth/logout", "/health"]);
+
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  allowRefresh = true
 ): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
@@ -37,15 +81,33 @@ export async function apiRequest<T>(
     cache: "no-store",
   });
 
-  const payload = await response.json();
+  // Automatically rotate session using HttpOnly refresh cookie when access token expires
+  if (response.status === 401 && allowRefresh && !NO_REFRESH_PATHS.has(path)) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      return apiRequest<T>(path, options, false);
+    }
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
   if (!response.ok) {
-    const err = payload as ApiErrorPayload;
-    throw new Error(err.error?.message ?? `Request failed with status ${response.status}`);
+    const err = payload as ApiErrorPayload | null;
+    throw new ApiError(
+      response.status,
+      err?.error?.code ?? "REQUEST_FAILED",
+      err?.error?.message ?? `Request failed with status ${response.status}`
+    );
   }
 
   return payload as T;
 }
 
 export function fetchApiHealth(): Promise<HealthResponse> {
-  return apiRequest<HealthResponse>("/health");
+  return apiRequest<HealthResponse>("/health", {}, false);
 }
