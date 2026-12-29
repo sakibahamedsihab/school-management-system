@@ -31,9 +31,9 @@
 - [x] Final marks are added without assessment weighting.
 - [x] A result must still be generated when a student fails a subject.
 - [x] English individual report-card PDF is required; design details remain open.
-- [ ] Confirm exact Bangladesh grade bands and GPA/fail policy for applicable class levels.
-- [ ] Confirm rounding rules.
-- [ ] Confirm class merit calculation and tie handling.
+- [x] Confirm exact Bangladesh grade bands and GPA/fail policy for applicable class levels.
+- [x] Confirm rounding rules.
+- [x] Confirm class merit calculation and tie handling.
 - [ ] Confirm final report-card fields and layout.
 - [ ] Confirm exceptional Admin attendance correction policy after 30 minutes.
 
@@ -167,14 +167,14 @@
 - [x] Calculate each subject total out of 300.
 - [x] Calculate overall obtained marks by adding all subject totals.
 - [x] Calculate overall maximum dynamically as subject count × 300.
-- [ ] Implement Bangladesh grading policy only after exact bands and class-specific rules are confirmed.
-- [ ] Define subject-fail impact on overall GPA/status and rounding before publication.
+- [x] Implement Bangladesh grading policy only after exact bands and class-specific rules are confirmed.
+- [x] Define subject-fail impact on overall GPA/status and rounding before publication.
 - [x] Generate a result even when one or more subjects are failed; do not suppress marks/grades.
 - [x] Implement and test normal, boundary, failed-subject, and incomplete-mark cases.
 - [x] Save a result snapshot/version.
 - [x] Admin reviews and publishes results.
 - [x] Prevent publication if required marks are missing unless an approved incomplete-result policy permits it.
-- [ ] Implement class merit after its formula and tie rule are approved.
+- [x] Implement class merit after its formula and tie rule are approved.
 
 **Acceptance:** Results match school-approved sample calculations and preserve published versions.
 

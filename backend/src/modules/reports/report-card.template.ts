@@ -200,9 +200,9 @@ export function renderReportCardHtml(
         result.isIncomplete
           ? `Incomplete (${result.missingEntriesCount} missing)`
           : result.hasFailedSubject
-            ? "Subject Fail Present"
-            : "Complete"
-      }</span>
+            ? "Fail"
+            : "Pass"
+      }${result.meritPosition !== null ? ` &bull; Merit: #${result.meritPosition}` : ""}</span>
     </div>
   </div>
 

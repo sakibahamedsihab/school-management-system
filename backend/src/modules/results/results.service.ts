@@ -3,6 +3,7 @@ import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import {
+  assignMeritPositions,
   calculateStudentResult,
   type GradingPolicyInput,
   type SubjectAssessmentInput,
@@ -207,4 +208,50 @@ export async function listPublishedResults(filters: {
       academicYear: { select: { id: true, year: true, name: true } },
     },
   });
+}
+
+export async function recalculateClassMeritPositions(
+  schoolClassId: string,
+  academicYearId: string
+) {
+  const prisma = getPrisma();
+  const published = await prisma.publishedResult.findMany({
+    where: {
+      academicYearId,
+      status: "PUBLISHED",
+      enrollment: { schoolClassId },
+    },
+    select: {
+      id: true,
+      totalObtainedMarks: true,
+    },
+  });
+
+  if (published.length === 0) {
+    return { updatedCount: 0, ranks: [] };
+  }
+
+  const ranks = assignMeritPositions(
+    published.map((item) => ({
+      id: item.id,
+      totalObtainedMarks: Number(item.totalObtainedMarks),
+    }))
+  );
+
+  await prisma.$transaction(
+    published.map((item) =>
+      prisma.publishedResult.update({
+        where: { id: item.id },
+        data: { meritPosition: ranks.get(item.id) ?? null },
+      })
+    )
+  );
+
+  return {
+    updatedCount: published.length,
+    ranks: Array.from(ranks.entries()).map(([publishedResultId, meritPosition]) => ({
+      publishedResultId,
+      meritPosition,
+    })),
+  };
 }

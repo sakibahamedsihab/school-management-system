@@ -3,6 +3,7 @@ import {
   calculateEnrollmentResultPreview,
   listPublishedResults,
   publishEnrollmentResult,
+  recalculateClassMeritPositions,
 } from "./results.service.js";
 
 export const previewResultController: RequestHandler = async (req, res) => {
@@ -30,4 +31,12 @@ export const listPublishedResultsController: RequestHandler = async (req, res) =
       typeof req.query.enrollmentId === "string" ? req.query.enrollmentId : undefined,
   });
   res.status(200).json({ success: true, data: { items } });
+};
+
+export const recalculateMeritController: RequestHandler = async (req, res) => {
+  const data = await recalculateClassMeritPositions(
+    req.body.schoolClassId,
+    req.body.academicYearId
+  );
+  res.status(200).json({ success: true, data });
 };

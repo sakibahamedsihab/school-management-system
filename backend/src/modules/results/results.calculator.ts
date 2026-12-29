@@ -188,8 +188,40 @@ export function calculateStudentResult(
     overallLetterGrade,
     overallGpa,
     gradingPolicyApplied: applyPolicy ? { id: policy.id, name: policy.name } : null,
-    // Merit ranking formula & tie-breaking remain pending school approval
+    // Populated by assignMeritPositions() across the class/year cohort
     meritPosition: null,
     subjects,
   };
+}
+
+export interface MeritCandidate {
+  id: string;
+  totalObtainedMarks: number;
+}
+
+/**
+ * Standard competition ranking (1, 2, 2, 4) based on total obtained marks
+ * across all subjects and all six assessments.
+ */
+export function assignMeritPositions(
+  candidates: MeritCandidate[]
+): Map<string, number> {
+  const sorted = [...candidates].sort(
+    (a, b) => b.totalObtainedMarks - a.totalObtainedMarks
+  );
+
+  const ranks = new Map<string, number>();
+  let previousScore: number | null = null;
+  let currentRank = 0;
+
+  for (let i = 0; i < sorted.length; i += 1) {
+    const item = sorted[i];
+    if (previousScore === null || item.totalObtainedMarks !== previousScore) {
+      currentRank = i + 1;
+      previousScore = item.totalObtainedMarks;
+    }
+    ranks.set(item.id, currentRank);
+  }
+
+  return ranks;
 }

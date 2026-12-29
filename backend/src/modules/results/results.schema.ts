@@ -6,4 +6,10 @@ export const publishResultSchema = z.object({
   allowIncomplete: z.boolean().default(false),
 });
 
+export const recalculateMeritSchema = z.object({
+  schoolClassId: z.string().min(1),
+  academicYearId: z.string().min(1),
+});
+
 export type PublishResultInput = z.infer<typeof publishResultSchema>;
+export type RecalculateMeritInput = z.infer<typeof recalculateMeritSchema>;

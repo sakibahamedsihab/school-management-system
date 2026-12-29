@@ -248,6 +248,50 @@ async function main() {
     }
   }
 
+  // 9. Seed confirmed school grading policy
+  const confirmedPolicy = await prisma.gradingPolicy.upsert({
+    where: { name: "School Grading Policy (Confirmed)" },
+    update: {
+      isConfirmed: true,
+      isActive: true,
+      roundingMode: "HALF_UP_2DP",
+      failGpaPolicy: "KEEP_GPA_MARK_FAIL",
+    },
+    create: {
+      name: "School Grading Policy (Confirmed)",
+      description: "Confirmed grading scale: 80+ A+, 70+ A, 60+ A-, 50+ B, 40+ C, <40 F",
+      isConfirmed: true,
+      isActive: true,
+      roundingMode: "HALF_UP_2DP",
+      failGpaPolicy: "KEEP_GPA_MARK_FAIL",
+    },
+  });
+
+  const confirmedBands = [
+    { letterGrade: "A+", gradePoint: 5.0, minPercentage: 80, maxPercentage: 100, isPassing: true, displayOrder: 1 },
+    { letterGrade: "A", gradePoint: 4.0, minPercentage: 70, maxPercentage: 79.99, isPassing: true, displayOrder: 2 },
+    { letterGrade: "A-", gradePoint: 3.5, minPercentage: 60, maxPercentage: 69.99, isPassing: true, displayOrder: 3 },
+    { letterGrade: "B", gradePoint: 3.0, minPercentage: 50, maxPercentage: 59.99, isPassing: true, displayOrder: 4 },
+    { letterGrade: "C", gradePoint: 2.0, minPercentage: 40, maxPercentage: 49.99, isPassing: true, displayOrder: 5 },
+    { letterGrade: "F", gradePoint: 0.0, minPercentage: 0, maxPercentage: 39.99, isPassing: false, displayOrder: 6 },
+  ];
+
+  for (const band of confirmedBands) {
+    await prisma.gradeBand.upsert({
+      where: {
+        gradingPolicyId_letterGrade: {
+          gradingPolicyId: confirmedPolicy.id,
+          letterGrade: band.letterGrade,
+        },
+      },
+      update: band,
+      create: {
+        gradingPolicyId: confirmedPolicy.id,
+        ...band,
+      },
+    });
+  }
+
   console.log("Seed completed:");
   console.log("  - Roles: ADMIN, TEACHER");
   console.log(`  - Classes: ${DEFAULT_CLASSES.length} (Play, Nursery, Class 1–10)`);

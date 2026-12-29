@@ -6,8 +6,9 @@ import {
   listPublishedResultsController,
   previewResultController,
   publishResultController,
+  recalculateMeritController,
 } from "./results.controller.js";
-import { publishResultSchema } from "./results.schema.js";
+import { publishResultSchema, recalculateMeritSchema } from "./results.schema.js";
 
 export const resultsRouter = Router();
 resultsRouter.use(requireAuth, requireTeacherOrAdmin);
@@ -19,4 +20,10 @@ resultsRouter.post(
   requireAdmin,
   validateBody(publishResultSchema),
   publishResultController
+);
+resultsRouter.post(
+  "/merit/recalculate",
+  requireAdmin,
+  validateBody(recalculateMeritSchema),
+  recalculateMeritController
 );

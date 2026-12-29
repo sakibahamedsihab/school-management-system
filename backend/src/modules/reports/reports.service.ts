@@ -42,10 +42,19 @@ export async function getPublishedReportCardHtml(
   }
 
   const snapshot = published.snapshotJson as unknown as ReportCardSnapshot;
-  const html = renderReportCardHtml(snapshot, {
-    version: published.version,
-    publishedAt: published.publishedAt ? published.publishedAt.toISOString() : null,
-  });
+  const html = renderReportCardHtml(
+    {
+      ...snapshot,
+      result: {
+        ...snapshot.result,
+        meritPosition: published.meritPosition ?? snapshot.result.meritPosition,
+      },
+    },
+    {
+      version: published.version,
+      publishedAt: published.publishedAt ? published.publishedAt.toISOString() : null,
+    }
+  );
 
   return {
     version: published.version,

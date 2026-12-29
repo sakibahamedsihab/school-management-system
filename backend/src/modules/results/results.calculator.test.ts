@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  assignMeritPositions,
   calculateStudentResult,
   type GradingPolicyInput,
   type SubjectAssessmentInput,
@@ -98,5 +99,19 @@ describe("results.calculator", () => {
     assert.equal(result.gradingPolicyApplied, null);
     assert.equal(result.subjects[0].letterGrade, null);
     assert.equal(result.overallGpa, null);
+  });
+
+  it("assigns merit positions using standard competition ranking (1, 2, 2, 4)", () => {
+    const ranks = assignMeritPositions([
+      { id: "r1", totalObtainedMarks: 450 },
+      { id: "r2", totalObtainedMarks: 520 },
+      { id: "r3", totalObtainedMarks: 450 },
+      { id: "r4", totalObtainedMarks: 400 },
+    ]);
+
+    assert.equal(ranks.get("r2"), 1);
+    assert.equal(ranks.get("r1"), 2);
+    assert.equal(ranks.get("r3"), 2);
+    assert.equal(ranks.get("r4"), 4);
   });
 });
