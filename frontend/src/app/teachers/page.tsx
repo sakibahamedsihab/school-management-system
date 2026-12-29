@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2, Plus, UserCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { apiRequest } from "@/lib/api";
@@ -18,7 +19,7 @@ export default function TeachersPage() {
       const res = await apiRequest<ApiSuccess<{ items: TeacherItem[] }>>("/teachers");
       setTeachers(res.data.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load teachers");
+      setError(err instanceof Error ? err.message : "Could not load");
     }
   }, []);
 
@@ -38,97 +39,81 @@ export default function TeachersPage() {
       setFullName("");
       setEmail("");
       setPassword("");
-      setMessage("Teacher account created.");
+      setMessage("Added!");
       await loadTeachers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create teacher");
+      setError(err instanceof Error ? err.message : "Could not add");
     }
   }
 
   return (
-    <AppShell
-      title="Teachers & Assignments"
-      description="Create individual teacher accounts and manage school staff."
-    >
+    <AppShell title="Teachers" icon={<UserCheck className="h-6 w-6 text-rose-600" />}>
       {message ? (
-        <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+        <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <CheckCircle2 className="h-5 w-5" />
           {message}
         </div>
       ) : null}
       {error ? (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
           {error}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Create Teacher Account</h2>
-        <form onSubmit={handleCreate} className="mt-3 grid gap-3 sm:grid-cols-4">
-          <input
-            type="text"
-            required
-            placeholder="Full name"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="email"
-            required
-            placeholder="Email address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="password"
-            required
-            minLength={8}
-            placeholder="Temp password (8+ chars)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Create Teacher
-          </button>
-        </form>
-      </section>
+      <form
+        onSubmit={handleCreate}
+        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-4"
+      >
+        <input
+          type="text"
+          required
+          placeholder="Name"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
+        />
+        <input
+          type="email"
+          required
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
+        />
+        <input
+          type="password"
+          required
+          minLength={8}
+          placeholder="Password (8+)"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
+        />
+        <button
+          type="submit"
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-700"
+        >
+          <Plus className="h-4 w-4" />
+          Add
+        </button>
+      </form>
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Teacher Directory</h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
-                <th className="py-2 pr-4 font-medium">Name</th>
-                <th className="py-2 pr-4 font-medium">Email</th>
-                <th className="py-2 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {teachers.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="py-4 text-slate-500">
-                    No teachers found yet.
-                  </td>
-                </tr>
-              ) : (
-                teachers.map((t) => (
-                  <tr key={t.id}>
-                    <td className="py-2 pr-4 font-medium text-slate-900">{t.fullName}</td>
-                    <td className="py-2 pr-4 text-slate-700">{t.user.email}</td>
-                    <td className="py-2 text-slate-600">{t.isActive ? "Active" : "Inactive"}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {teachers.map((t) => (
+          <div
+            key={t.id}
+            className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <UserCheck className="h-6 w-6" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-bold text-slate-900">{t.fullName}</p>
+              <p className="truncate text-xs text-slate-500">{t.user.email}</p>
+            </div>
+          </div>
+        ))}
+      </div>
     </AppShell>
   );
 }

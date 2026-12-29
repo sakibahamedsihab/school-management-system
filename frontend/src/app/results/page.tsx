@@ -1,5 +1,6 @@
 "use client";
 
+import { FileText, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { API_BASE_URL, apiRequest } from "@/lib/api";
@@ -9,17 +10,14 @@ interface PublishedResultItem {
   id: string;
   enrollmentId: string;
   version: number;
-  status: string;
   totalObtainedMarks: string;
   totalMaxMarks: number;
   hasFailedSubject: boolean;
-  isIncomplete: boolean;
+  meritPosition: number | null;
   enrollment: {
-    rollNumber: number | null;
-    student: { fullName: string; studentCode: string };
+    student: { fullName: string };
     schoolClass: { name: string };
   };
-  academicYear: { name: string };
 }
 
 export default function ResultsPage() {
@@ -29,74 +27,57 @@ export default function ResultsPage() {
   useEffect(() => {
     apiRequest<ApiSuccess<{ items: PublishedResultItem[] }>>("/results")
       .then((res) => setItems(res.data.items))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load results"));
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load"));
   }, []);
 
   return (
-    <AppShell
-      title="Results & Report Cards"
-      description="View published result snapshots and open print-ready English report cards."
-    >
+    <AppShell title="Results" icon={<Trophy className="h-6 w-6 text-amber-600" />}>
       {error ? (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
           {error}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
-                <th className="py-2 pr-4 font-medium">Student</th>
-                <th className="py-2 pr-4 font-medium">Class / Year</th>
-                <th className="py-2 pr-4 font-medium">Total</th>
-                <th className="py-2 pr-4 font-medium">Version</th>
-                <th className="py-2 font-medium">Report Card</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-4 text-slate-500">
-                    No published results yet.
-                  </td>
-                </tr>
-              ) : (
-                items.map((item) => (
-                  <tr key={item.id}>
-                    <td className="py-2 pr-4 font-medium text-slate-900">
-                      {item.enrollment.student.fullName}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-600">
-                      {item.enrollment.schoolClass.name} ({item.academicYear.name})
-                    </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      {item.totalObtainedMarks} / {item.totalMaxMarks}
-                      {item.hasFailedSubject ? (
-                        <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700">
-                          Fail
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-600">v{item.version}</td>
-                    <td className="py-2">
-                      <a
-                        href={`${API_BASE_URL}/reports/enrollments/${item.enrollmentId}/report-card.html?version=${item.version}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sm font-medium text-blue-600 hover:underline"
-                      >
-                        Open Report Card
-                      </a>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      {items.length === 0 && !error ? (
+        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-14 text-slate-400">
+          <Trophy className="h-16 w-16" />
+          <p className="mt-3 text-sm font-bold">No published results</p>
         </div>
-      </section>
+      ) : null}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                <Trophy className="h-6 w-6" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-bold text-slate-900">
+                  {item.enrollment.student.fullName}
+                </p>
+                <p className="text-xs font-semibold text-slate-500">
+                  {item.enrollment.schoolClass.name} • {item.totalObtainedMarks}/{item.totalMaxMarks}
+                  {item.meritPosition ? ` • #${item.meritPosition}` : ""}
+                </p>
+              </div>
+            </div>
+
+            <a
+              href={`${API_BASE_URL}/reports/enrollments/${item.enrollmentId}/report-card.html?version=${item.version}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
+            >
+              <FileText className="h-4 w-4" />
+              Card
+            </a>
+          </div>
+        ))}
+      </div>
     </AppShell>
   );
 }

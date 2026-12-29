@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { CheckCircle2, FileSpreadsheet, Lock, Save } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { apiRequest } from "@/lib/api";
 import type { ApiSuccess } from "@/lib/types";
@@ -36,10 +37,10 @@ export default function MarksPage() {
         setAssessments(res.data.items);
         if (res.data.items[0]) setSelectedId(res.data.items[0].id);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load assessments"));
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load"));
   }, []);
 
-  async function loadMarks() {
+  const loadMarks = useCallback(async () => {
     if (!selectedId) return;
     setError(null);
     setMessage(null);
@@ -62,9 +63,13 @@ export default function MarksPage() {
       }
       setValues(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load marks roster");
+      setError(err instanceof Error ? err.message : "Could not load");
     }
-  }
+  }, [selectedId]);
+
+  useEffect(() => {
+    void loadMarks();
+  }, [loadMarks]);
 
   async function saveDraft() {
     setError(null);
@@ -82,10 +87,10 @@ export default function MarksPage() {
           }),
         }),
       });
-      setMessage("Draft marks saved. Blank cells stay missing (distinct from 0).");
+      setMessage("Saved!");
       await loadMarks();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save marks");
+      setError(err instanceof Error ? err.message : "Could not save");
     }
   }
 
@@ -94,26 +99,23 @@ export default function MarksPage() {
     setMessage(null);
     try {
       await apiRequest(`/assessments/${selectedId}/marks/submit`, { method: "POST" });
-      setMessage("Marks submitted and locked.");
+      setMessage("Locked!");
       await loadMarks();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to submit marks");
+      setError(err instanceof Error ? err.message : "Could not lock");
     }
   }
 
   return (
-    <AppShell
-      title="Whole-Class Marks Entry"
-      description="Enter marks for assigned assessments. Leave blank for missing marks; enter 0 for a genuine zero."
-    >
-      <div className="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <AppShell title="Marks" icon={<FileSpreadsheet className="h-6 w-6 text-blue-600" />}>
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <select
           value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}
-          className="min-w-[260px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          className="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900"
         >
           {assessments.length === 0 ? (
-            <option value="">No assigned assessments</option>
+            <option value="">No exams</option>
           ) : (
             assessments.map((a) => (
               <option key={a.id} value={a.id}>
@@ -122,92 +124,82 @@ export default function MarksPage() {
             ))
           )}
         </select>
-        <button
-          type="button"
-          onClick={loadMarks}
-          disabled={!selectedId}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          Load Roster
-        </button>
+        {locked ? (
+          <span className="flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">
+            <Lock className="h-4 w-4" />
+            Locked
+          </span>
+        ) : null}
       </div>
 
       {message ? (
-        <div className="mt-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <CheckCircle2 className="h-5 w-5" />
           {message}
         </div>
       ) : null}
       {error ? (
-        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
           {error}
         </div>
       ) : null}
 
       {roster.length > 0 ? (
-        <section className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-3 flex items-center justify-between text-sm">
-            <span className="text-slate-600">Maximum marks per student: {maxMarks}</span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                locked ? "bg-amber-50 text-amber-800" : "bg-blue-50 text-blue-700"
-              }`}
+        <div className="mt-4 space-y-2">
+          {roster.map((row) => (
+            <div
+              key={row.enrollmentId}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
             >
-              {locked ? "Locked" : "Draft"}
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-4 font-medium">Roll</th>
-                  <th className="py-2 pr-4 font-medium">Student</th>
-                  <th className="py-2 font-medium">Obtained Marks</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {roster.map((row) => (
-                  <tr key={row.enrollmentId}>
-                    <td className="py-2 pr-4 text-slate-600">{row.rollNumber ?? "—"}</td>
-                    <td className="py-2 pr-4 font-medium text-slate-900">{row.fullName}</td>
-                    <td className="py-2">
-                      <input
-                        type="number"
-                        min={0}
-                        max={maxMarks}
-                        step="0.5"
-                        disabled={locked}
-                        placeholder="Missing"
-                        value={values[row.enrollmentId] ?? ""}
-                        onChange={(e) =>
-                          setValues((prev) => ({ ...prev, [row.enrollmentId]: e.target.value }))
-                        }
-                        className="w-28 rounded-md border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100"
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={locked}
-              onClick={saveDraft}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              Save Draft
-            </button>
-            <button
-              type="button"
-              disabled={locked}
-              onClick={submitAndLock}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              Submit & Lock
-            </button>
-          </div>
-        </section>
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-700">
+                  {row.rollNumber ?? "-"}
+                </span>
+                <span className="truncate text-base font-semibold text-slate-900">
+                  {row.fullName}
+                </span>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={maxMarks}
+                  step="0.5"
+                  disabled={locked}
+                  placeholder="—"
+                  value={values[row.enrollmentId] ?? ""}
+                  onChange={(e) =>
+                    setValues((prev) => ({ ...prev, [row.enrollmentId]: e.target.value }))
+                  }
+                  className="h-12 w-24 rounded-xl border-2 border-slate-200 bg-slate-50 text-center text-lg font-bold text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none disabled:bg-slate-100"
+                />
+                <span className="text-sm font-bold text-slate-400">/{maxMarks}</span>
+              </div>
+            </div>
+          ))}
+
+          {!locked ? (
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={saveDraft}
+                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-slate-300 bg-white py-4 text-base font-bold text-slate-800 hover:bg-slate-50"
+              >
+                <Save className="h-5 w-5" />
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={submitAndLock}
+                className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 py-4 text-base font-bold text-white shadow-md shadow-blue-200 hover:bg-blue-700"
+              >
+                <Lock className="h-5 w-5" />
+                Lock
+              </button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </AppShell>
   );

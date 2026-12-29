@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2, Plus, Search, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { apiRequest } from "@/lib/api";
@@ -19,7 +20,7 @@ export default function StudentsPage() {
       const res = await apiRequest<ApiSuccess<{ items: StudentItem[] }>>(`/students${qs}`);
       setStudents(res.data.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load students");
+      setError(err instanceof Error ? err.message : "Could not load");
     }
   }, [search]);
 
@@ -38,103 +39,86 @@ export default function StudentsPage() {
       });
       setStudentCode("");
       setFullName("");
-      setMessage("Student profile created.");
+      setMessage("Added!");
       await loadStudents();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create student");
+      setError(err instanceof Error ? err.message : "Could not add");
     }
   }
 
   return (
-    <AppShell
-      title="Students"
-      description="Register student profiles and view enrollment history across academic years."
-    >
+    <AppShell title="Students" icon={<Users className="h-6 w-6 text-violet-600" />}>
       {message ? (
-        <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+        <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <CheckCircle2 className="h-5 w-5" />
           {message}
         </div>
       ) : null}
       {error ? (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
           {error}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Add Student</h2>
-        <form onSubmit={handleCreate} className="mt-3 flex flex-wrap gap-3">
-          <input
-            type="text"
-            required
-            placeholder="Student Code (e.g. S-2026-001)"
-            value={studentCode}
-            onChange={(e) => setStudentCode(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Full Name"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Add Student
-          </button>
-        </form>
-      </section>
+      <form
+        onSubmit={handleCreate}
+        className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <input
+          type="text"
+          required
+          placeholder="ID (e.g. S-2026-004)"
+          value={studentCode}
+          onChange={(e) => setStudentCode(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
+        />
+        <input
+          type="text"
+          required
+          placeholder="Student name"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
+        />
+        <button
+          type="submit"
+          className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-700"
+        >
+          <Plus className="h-4 w-4" />
+          Add
+        </button>
+      </form>
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-slate-900">Student Directory</h2>
-          <input
-            type="search"
-            placeholder="Search name or code..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-          />
-        </div>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
-                <th className="py-2 pr-4 font-medium">Code</th>
-                <th className="py-2 pr-4 font-medium">Name</th>
-                <th className="py-2 font-medium">Enrollments</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {students.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="py-4 text-slate-500">
-                    No students found.
-                  </td>
-                </tr>
-              ) : (
-                students.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-2 pr-4 font-mono text-xs text-slate-700">{s.studentCode}</td>
-                    <td className="py-2 pr-4 font-medium text-slate-900">{s.fullName}</td>
-                    <td className="py-2 text-slate-600">
-                      {s.enrollments.length === 0
-                        ? "Not enrolled"
-                        : s.enrollments
-                            .map((e) => `${e.schoolClass.name} (${e.academicYear.name})`)
-                            .join(", ")}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <div className="relative mt-4">
+        <Search className="pointer-events-none absolute left-3.5 top-3 h-5 w-5 text-slate-400" />
+        <input
+          type="search"
+          placeholder="Search..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-11 pr-4 text-sm shadow-sm sm:max-w-xs"
+        />
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {students.map((s) => (
+          <div
+            key={s.id}
+            className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
+              <Users className="h-6 w-6" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-bold text-slate-900">{s.fullName}</p>
+              <p className="truncate text-xs text-slate-500">
+                {s.studentCode}
+                {s.enrollments[0] ? ` • ${s.enrollments[0].schoolClass.name}` : ""}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
     </AppShell>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { BookOpen, CheckCircle2, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { apiRequest } from "@/lib/api";
@@ -28,7 +29,7 @@ export default function AcademicPage() {
         setSelectedClassId(cRes.data.items[0].id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load academic data");
+      setError(err instanceof Error ? err.message : "Could not load");
     }
   }, [selectedClassId]);
 
@@ -46,122 +47,96 @@ export default function AcademicPage() {
         body: JSON.stringify({ schoolClassId: selectedClassId, name: subjectName }),
       });
       setSubjectName("");
-      setMessage("Subject added.");
+      setMessage("Added!");
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add subject");
+      setError(err instanceof Error ? err.message : "Could not add");
     }
   }
 
   return (
-    <AppShell
-      title="Academic Setup"
-      description="Manage January–December academic years, classes (no sections), and configurable subjects."
-    >
+    <AppShell title="Classes" icon={<BookOpen className="h-6 w-6 text-cyan-600" />}>
       {message ? (
-        <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+        <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <CheckCircle2 className="h-5 w-5" />
           {message}
         </div>
       ) : null}
       {error ? (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
           {error}
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Academic Years</h2>
-          <ul className="mt-3 divide-y divide-slate-100 text-sm">
-            {years.map((y) => (
-              <li key={y.id} className="flex items-center justify-between py-2">
-                <span className="font-medium text-slate-900">{y.name}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    y.isActive ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {y.isActive ? "Active" : "Inactive"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">School Classes</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {classes.map((cls) => (
-              <span
-                key={cls.id}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800"
-              >
-                {cls.name} ({cls._count?.subjects ?? 0} subjects)
-              </span>
-            ))}
-          </div>
-        </section>
+      <div className="flex flex-wrap gap-2">
+        {years.map((y) => (
+          <span
+            key={y.id}
+            className={`rounded-full px-4 py-1.5 text-sm font-bold ${
+              y.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
+            }`}
+          >
+            {y.name}
+          </span>
+        ))}
       </div>
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Subjects by Class</h2>
-        <form onSubmit={handleAddSubject} className="mt-3 flex flex-wrap gap-3">
-          <select
-            value={selectedClassId}
-            onChange={(e) => setSelectedClassId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+        {classes.map((cls) => (
+          <div
+            key={cls.id}
+            className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
           >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            required
-            placeholder="New subject name (e.g. Mathematics)"
-            value={subjectName}
-            onChange={(e) => setSubjectName(e.target.value)}
-            className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Add Subject
-          </button>
-        </form>
+            <span className="text-base font-bold text-slate-900">{cls.name}</span>
+            <span className="mt-1 rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-bold text-cyan-700">
+              {cls._count?.subjects ?? 0}
+            </span>
+          </div>
+        ))}
+      </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
-                <th className="py-2 pr-4 font-medium">Class</th>
-                <th className="py-2 font-medium">Subject</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {subjects.length === 0 ? (
-                <tr>
-                  <td colSpan={2} className="py-4 text-slate-500">
-                    No subjects configured yet.
-                  </td>
-                </tr>
-              ) : (
-                subjects.map((sub) => (
-                  <tr key={sub.id}>
-                    <td className="py-2 pr-4 font-medium text-slate-900">
-                      {sub.schoolClass.name}
-                    </td>
-                    <td className="py-2 text-slate-700">{sub.name}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <form
+        onSubmit={handleAddSubject}
+        className="mt-6 flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <select
+          value={selectedClassId}
+          onChange={(e) => setSelectedClassId(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold"
+        >
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <input
+          type="text"
+          required
+          placeholder="Subject name"
+          value={subjectName}
+          onChange={(e) => setSubjectName(e.target.value)}
+          className="min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
+        />
+        <button
+          type="submit"
+          className="flex items-center gap-1.5 rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-700"
+        >
+          <Plus className="h-4 w-4" />
+          Add
+        </button>
+      </form>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {subjects.map((sub) => (
+          <span
+            key={sub.id}
+            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm"
+          >
+            <span className="text-cyan-600">{sub.schoolClass.name}</span> • {sub.name}
+          </span>
+        ))}
+      </div>
     </AppShell>
   );
 }
