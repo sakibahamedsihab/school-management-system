@@ -93,13 +93,13 @@
 
 ### Task 1.2: Authentication
 
-- [ ] Implement login, refresh, and logout in Express using JWT.
-- [ ] Hash passwords using Argon2 or bcrypt.
-- [ ] Use short-lived access tokens and refresh-token rotation/revocation.
-- [ ] Choose safe web/PWA token delivery and future Android secure storage.
-- [ ] Implement `GET /api/v1/auth/me`.
-- [ ] Add authentication middleware, input validation, and login rate limiting.
-- [ ] Configure Next.js API calls to the separate Express origin.
+- [x] Implement login, refresh, and logout in Express using JWT.
+- [x] Hash passwords using Argon2 or bcrypt.
+- [x] Use short-lived access tokens and refresh-token rotation/revocation.
+- [x] Choose safe web/PWA token delivery and future Android secure storage.
+- [x] Implement `GET /api/v1/auth/me`.
+- [x] Add authentication middleware, input validation, and login rate limiting.
+- [x] Configure Next.js API calls to the separate Express origin.
 
 **Acceptance:** Protected endpoints reject unauthenticated users; expired/revoked refresh tokens cannot obtain new access tokens; passwords are never stored in plain text.
 

@@ -1,9 +1,11 @@
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
 import { checkDatabaseHealth } from "./lib/prisma.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
 
 export function createApp() {
   const app = express();
@@ -15,6 +17,7 @@ export function createApp() {
       credentials: true,
     })
   );
+  app.use(cookieParser());
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/v1/health", async (_req, res) => {
@@ -32,6 +35,8 @@ export function createApp() {
       },
     });
   });
+
+  app.use("/api/v1/auth", authRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

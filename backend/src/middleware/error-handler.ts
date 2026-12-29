@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
+import { AppError } from "../lib/errors.js";
 
 export const notFoundHandler: RequestHandler = (req, res) => {
   res.status(404).json({
@@ -11,30 +12,24 @@ export const notFoundHandler: RequestHandler = (req, res) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
-  const statusCode =
-    typeof err === "object" &&
-    err !== null &&
-    "statusCode" in err &&
-    typeof err.statusCode === "number"
-      ? err.statusCode
-      : 500;
-
-  const message =
-    statusCode >= 500
-      ? "Internal server error"
-      : err instanceof Error
-        ? err.message
-        : "Request failed";
-
-  if (statusCode >= 500) {
-    console.error("Unhandled error:", err);
+  if (err instanceof AppError) {
+    res.status(err.statusCode).json({
+      success: false,
+      error: {
+        code: err.code,
+        message: err.message,
+      },
+    });
+    return;
   }
 
-  res.status(statusCode).json({
+  console.error("Unhandled error:", err);
+
+  res.status(500).json({
     success: false,
     error: {
-      code: statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "REQUEST_ERROR",
-      message,
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Internal server error",
     },
   });
 };
