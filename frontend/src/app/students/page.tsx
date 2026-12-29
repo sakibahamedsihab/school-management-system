@@ -1,124 +1,568 @@
 "use client";
 
-import { CheckCircle2, Plus, Search, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ListFilter,
+  Loader2,
+  Plus,
+  Search,
+  Users,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { apiRequest } from "@/lib/api";
-import type { ApiSuccess, StudentItem } from "@/lib/types";
+import type {
+  AcademicYear,
+  ApiSuccess,
+  PaginationMeta,
+  SchoolClass,
+  StudentItem,
+} from "@/lib/types";
+
+type TabMode = "all" | "class-wise";
+
+const PAGE_SIZE = 20;
+
+const EMPTY_PAGINATION: PaginationMeta = {
+  page: 1,
+  pageSize: PAGE_SIZE,
+  total: 0,
+  totalPages: 1,
+};
 
 export default function StudentsPage() {
-  const [students, setStudents] = useState<StudentItem[]>([]);
-  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<TabMode>("all");
+
+  // Setup data (loaded once)
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [years, setYears] = useState<AcademicYear[]>([]);
+  const [activeYearId, setActiveYearId] = useState("");
+  const [setupError, setSetupError] = useState<string | null>(null);
+
+  // Add Student form state
   const [studentCode, setStudentCode] = useState("");
   const [fullName, setFullName] = useState("");
+  const [formClassId, setFormClassId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // All Students tab state
+  const [allStudents, setAllStudents] = useState<StudentItem[]>([]);
+  const [allPagination, setAllPagination] = useState<PaginationMeta>(EMPTY_PAGINATION);
+  const [search, setSearch] = useState("");
+  const [allPage, setAllPage] = useState(1);
+  const [loadingAll, setLoadingAll] = useState(false);
+
+  // Class-wise Students tab state
+  const [filterClassId, setFilterClassId] = useState("");
+  const [filterYearId, setFilterYearId] = useState("");
+  const [classStudents, setClassStudents] = useState<StudentItem[]>([]);
+  const [classPagination, setClassPagination] = useState<PaginationMeta>(EMPTY_PAGINATION);
+  const [classPage, setClassPage] = useState(1);
+  const [loadingClass, setLoadingClass] = useState(false);
+
+  // Feedback
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadStudents = useCallback(async () => {
+  // Load classes and academic years once on mount
+  useEffect(() => {
+    Promise.all([
+      apiRequest<ApiSuccess<{ items: SchoolClass[] }>>("/classes"),
+      apiRequest<ApiSuccess<{ items: AcademicYear[] }>>("/academic-years"),
+    ])
+      .then(([cRes, yRes]) => {
+        setClasses(cRes.data.items);
+        setYears(yRes.data.items);
+        const activeYear = yRes.data.items.find((y) => y.isActive) ?? yRes.data.items[0];
+        if (activeYear) {
+          setActiveYearId(activeYear.id);
+          setFilterYearId(activeYear.id);
+        }
+      })
+      .catch((err) => {
+        setSetupError(err instanceof Error ? err.message : "Could not load classes");
+      });
+  }, []);
+
+  const loadAllStudents = useCallback(async () => {
+    setLoadingAll(true);
+    setError(null);
     try {
-      const qs = search ? `?search=${encodeURIComponent(search)}` : "";
-      const res = await apiRequest<ApiSuccess<{ items: StudentItem[] }>>(`/students${qs}`);
-      setStudents(res.data.items);
+      const qs = new URLSearchParams();
+      qs.set("page", String(allPage));
+      qs.set("pageSize", String(PAGE_SIZE));
+      if (search.trim()) {
+        qs.set("search", search.trim());
+      }
+      const res = await apiRequest<
+        ApiSuccess<{ items: StudentItem[]; pagination: PaginationMeta }>
+      >(`/students?${qs.toString()}`);
+      setAllStudents(res.data.items);
+      setAllPagination(res.data.pagination);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load");
+      setAllStudents([]);
+      setError(err instanceof Error ? err.message : "Could not load students");
+    } finally {
+      setLoadingAll(false);
     }
-  }, [search]);
+  }, [allPage, search]);
+
+  const loadClassStudents = useCallback(async () => {
+    if (!filterClassId) {
+      setClassStudents([]);
+      setClassPagination(EMPTY_PAGINATION);
+      return;
+    }
+    setLoadingClass(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams();
+      qs.set("schoolClassId", filterClassId);
+      qs.set("page", String(classPage));
+      qs.set("pageSize", String(PAGE_SIZE));
+      if (filterYearId) {
+        qs.set("academicYearId", filterYearId);
+      }
+      const res = await apiRequest<
+        ApiSuccess<{ items: StudentItem[]; pagination: PaginationMeta }>
+      >(`/students?${qs.toString()}`);
+      setClassStudents(res.data.items);
+      setClassPagination(res.data.pagination);
+    } catch (err) {
+      setClassStudents([]);
+      setError(err instanceof Error ? err.message : "Could not load class students");
+    } finally {
+      setLoadingClass(false);
+    }
+  }, [filterClassId, filterYearId, classPage]);
+
+  // Fetch only for the active tab to avoid unnecessary API calls
+  useEffect(() => {
+    if (tab === "all") {
+      void loadAllStudents();
+    }
+  }, [tab, loadAllStudents]);
 
   useEffect(() => {
-    void loadStudents();
-  }, [loadStudents]);
+    if (tab === "class-wise" && filterClassId) {
+      void loadClassStudents();
+    }
+  }, [tab, filterClassId, loadClassStudents]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setMessage(null);
     setError(null);
+
+    const trimmedCode = studentCode.trim();
+    const trimmedName = fullName.trim();
+
+    if (!trimmedCode) {
+      setError("Student ID is required.");
+      return;
+    }
+    if (trimmedName.length < 2) {
+      setError("Student Name must be at least 2 characters.");
+      return;
+    }
+    if (!formClassId) {
+      setError("Please select a Class before adding the student.");
+      return;
+    }
+
+    setSubmitting(true);
     try {
       await apiRequest("/students", {
         method: "POST",
-        body: JSON.stringify({ studentCode, fullName }),
+        body: JSON.stringify({
+          studentCode: trimmedCode,
+          fullName: trimmedName,
+          schoolClassId: formClassId,
+          academicYearId: activeYearId || undefined,
+        }),
       });
+      const addedClassName = classes.find((c) => c.id === formClassId)?.name ?? "selected class";
       setStudentCode("");
       setFullName("");
-      setMessage("Added!");
-      await loadStudents();
+      setFormClassId("");
+      setMessage(`Student "${trimmedName}" added to ${addedClassName}!`);
+      if (tab === "all") {
+        setAllPage(1);
+        await loadAllStudents();
+      } else if (filterClassId) {
+        await loadClassStudents();
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add");
+      setError(err instanceof Error ? err.message : "Could not add student");
+    } finally {
+      setSubmitting(false);
     }
   }
 
+  function getEnrollmentClassLabel(student: StudentItem, preferredYearId?: string): string {
+    const matched = preferredYearId
+      ? student.enrollments.find((e) => e.academicYear.id === preferredYearId)
+      : undefined;
+    const target = matched ?? student.enrollments[0];
+    return target ? target.schoolClass.name : "Not enrolled";
+  }
+
+  const selectedClassName = classes.find((c) => c.id === filterClassId)?.name;
+
   return (
     <AppShell title="Students" icon={<Users className="h-6 w-6 text-violet-600" />}>
+      {/* Tabs */}
+      <div className="mb-4 flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:inline-flex">
+        <button
+          type="button"
+          onClick={() => {
+            setTab("all");
+            setError(null);
+          }}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+            tab === "all"
+              ? "bg-violet-600 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          All Students
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab("class-wise");
+            setError(null);
+          }}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+            tab === "class-wise"
+              ? "bg-violet-600 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <ListFilter className="h-4 w-4" />
+          Class-wise Students
+        </button>
+      </div>
+
+      {/* Alerts */}
       {message ? (
         <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
-          <CheckCircle2 className="h-5 w-5" />
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
           {message}
         </div>
       ) : null}
-      {error ? (
-        <div className="mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-          {error}
+      {setupError || error ? (
+        <div
+          role="alert"
+          className="mb-4 flex items-center gap-2 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+        >
+          <AlertTriangle className="h-5 w-5 shrink-0" />
+          {setupError ?? error}
         </div>
       ) : null}
 
-      <form
-        onSubmit={handleCreate}
-        className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-      >
-        <input
-          type="text"
-          required
-          placeholder="ID (e.g. S-2026-004)"
-          value={studentCode}
-          onChange={(e) => setStudentCode(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
-        />
-        <input
-          type="text"
-          required
-          placeholder="Student name"
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"
-        />
-        <button
-          type="submit"
-          className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-700"
-        >
-          <Plus className="h-4 w-4" />
-          Add
-        </button>
-      </form>
-
-      <div className="relative mt-4">
-        <Search className="pointer-events-none absolute left-3.5 top-3 h-5 w-5 text-slate-400" />
-        <input
-          type="search"
-          placeholder="Search..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-11 pr-4 text-sm shadow-sm sm:max-w-xs"
-        />
-      </div>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {students.map((s) => (
-          <div
-            key={s.id}
-            className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+      {tab === "all" ? (
+        <>
+          {/* Add Student Form (Student ID + Name + Mandatory Class) */}
+          <form
+            onSubmit={handleCreate}
+            noValidate
+            className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_1fr_auto]"
           >
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
-              <Users className="h-6 w-6" />
-            </span>
-            <div className="min-w-0">
-              <p className="truncate font-bold text-slate-900">{s.fullName}</p>
-              <p className="truncate text-xs text-slate-500">
-                {s.studentCode}
-                {s.enrollments[0] ? ` • ${s.enrollments[0].schoolClass.name}` : ""}
+            <div>
+              <label htmlFor="studentCode" className="mb-1 block text-xs font-bold text-slate-600">
+                Student ID *
+              </label>
+              <input
+                id="studentCode"
+                type="text"
+                required
+                placeholder="e.g. S-2027-001"
+                value={studentCode}
+                onChange={(e) => setStudentCode(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="fullName" className="mb-1 block text-xs font-bold text-slate-600">
+                Student Name *
+              </label>
+              <input
+                id="fullName"
+                type="text"
+                required
+                placeholder="Full name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="formClassId" className="mb-1 block text-xs font-bold text-slate-600">
+                Class *
+              </label>
+              <select
+                id="formClassId"
+                required
+                value={formClassId}
+                onChange={(e) => setFormClassId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:bg-white focus:outline-none"
+              >
+                <option value="">Select a class</option>
+                {classes.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    {cls.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-60 lg:w-auto"
+              >
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                Add Student
+              </button>
+            </div>
+          </form>
+
+          {/* Search */}
+          <div className="relative mt-4">
+            <Search className="pointer-events-none absolute left-3.5 top-3 h-5 w-5 text-slate-400" />
+            <input
+              type="search"
+              placeholder="Search by name or Student ID..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setAllPage(1);
+              }}
+              className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-11 pr-4 text-sm shadow-sm sm:max-w-xs"
+            />
+          </div>
+
+          {/* All Students List */}
+          {loadingAll ? (
+            <div className="mt-6 flex items-center justify-center gap-2 rounded-2xl bg-white p-10 text-sm font-semibold text-slate-500 shadow-sm">
+              <Loader2 className="h-5 w-5 animate-spin text-violet-600" />
+              Loading students...
+            </div>
+          ) : allStudents.length === 0 ? (
+            <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center text-slate-400">
+              <Users className="h-14 w-14" />
+              <p className="mt-2 text-sm font-bold">No students found</p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {allStudents.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                  >
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
+                      <Users className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-slate-900">{s.fullName}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {s.studentCode} • {getEnrollmentClassLabel(s, activeYearId)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {allPagination.totalPages > 1 ? (
+                <div className="mt-4 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm">
+                  <span>
+                    Page {allPagination.page} of {allPagination.totalPages} ({allPagination.total}{" "}
+                    total)
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={allPagination.page <= 1}
+                      onClick={() => setAllPage((p) => Math.max(1, p - 1))}
+                      className="flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={allPagination.page >= allPagination.totalPages}
+                      onClick={() => setAllPage((p) => p + 1)}
+                      className="flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      Next
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+        </>
+      ) : (
+        /* CLASS-WISE STUDENTS TAB */
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="min-w-[220px] flex-1 sm:max-w-xs">
+              <label
+                htmlFor="filterClassId"
+                className="mb-1 block text-xs font-bold text-slate-600"
+              >
+                Select Class
+              </label>
+              <select
+                id="filterClassId"
+                value={filterClassId}
+                onChange={(e) => {
+                  setFilterClassId(e.target.value);
+                  setClassPage(1);
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-800 focus:border-violet-500 focus:bg-white focus:outline-none"
+              >
+                <option value="">Choose a class...</option>
+                {classes.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    {cls.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {years.length > 0 ? (
+              <div className="min-w-[160px]">
+                <label
+                  htmlFor="filterYearId"
+                  className="mb-1 block text-xs font-bold text-slate-600"
+                >
+                  Academic Year
+                </label>
+                <select
+                  id="filterYearId"
+                  value={filterYearId}
+                  onChange={(e) => {
+                    setFilterYearId(e.target.value);
+                    setClassPage(1);
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-800 focus:border-violet-500 focus:bg-white focus:outline-none"
+                >
+                  {years.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+          </div>
+
+          {!filterClassId ? (
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-14 text-center text-slate-400">
+              <ListFilter className="h-14 w-14" />
+              <p className="mt-3 text-sm font-bold text-slate-600">Select a class to view students</p>
+            </div>
+          ) : loadingClass ? (
+            <div className="flex items-center justify-center gap-2 rounded-2xl bg-white p-10 text-sm font-semibold text-slate-500 shadow-sm">
+              <Loader2 className="h-5 w-5 animate-spin text-violet-600" />
+              Loading {selectedClassName ?? "class"} students...
+            </div>
+          ) : classStudents.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-14 text-center text-slate-400">
+              <Users className="h-14 w-14" />
+              <p className="mt-3 text-sm font-bold text-slate-600">
+                No students enrolled in {selectedClassName ?? "this class"}
               </p>
             </div>
-          </div>
-        ))}
-      </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {selectedClassName} Students
+                </h2>
+                <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">
+                  {classPagination.total} Student{classPagination.total === 1 ? "" : "s"}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[480px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+                      <th className="px-4 py-3">SL</th>
+                      <th className="px-4 py-3">Student ID</th>
+                      <th className="px-4 py-3">Student Name</th>
+                      <th className="px-4 py-3">Class</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {classStudents.map((student, index) => (
+                      <tr key={student.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3 font-semibold text-slate-500">
+                          {(classPagination.page - 1) * classPagination.pageSize + index + 1}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">
+                          {student.studentCode}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900">{student.fullName}</td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-700">
+                            {getEnrollmentClassLabel(student, filterYearId)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {classPagination.totalPages > 1 ? (
+                <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm font-semibold text-slate-600">
+                  <span>
+                    Page {classPagination.page} of {classPagination.totalPages}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={classPagination.page <= 1}
+                      onClick={() => setClassPage((p) => Math.max(1, p - 1))}
+                      className="flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={classPagination.page >= classPagination.totalPages}
+                      onClick={() => setClassPage((p) => p + 1)}
+                      className="flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      Next
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </section>
+      )}
     </AppShell>
   );
 }

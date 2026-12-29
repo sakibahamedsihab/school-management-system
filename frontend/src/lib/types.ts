@@ -18,6 +18,13 @@ export interface ApiSuccess<T> {
   data: T;
 }
 
+export interface PaginationMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface AcademicYear {
   id: string;
   year: number;
