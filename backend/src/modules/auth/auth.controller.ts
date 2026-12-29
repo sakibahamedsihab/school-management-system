@@ -9,7 +9,8 @@ function getCookieBaseOptions(): CookieOptions {
   return {
     httpOnly: true,
     secure: env.isProduction,
-    sameSite: "lax",
+    // Cross-origin Vercel frontend <-> separate Node backend requires SameSite=None over HTTPS
+    sameSite: env.isProduction ? "none" : "lax",
     path: "/",
   };
 }
