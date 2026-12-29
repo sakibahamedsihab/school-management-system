@@ -11,6 +11,7 @@ import { attendanceRouter } from "./modules/attendance/attendance.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { assessmentsRouter, examsRouter } from "./modules/exams/exams.routes.js";
 import { marksRouter } from "./modules/marks/marks.routes.js";
+import { resultsRouter } from "./modules/results/results.routes.js";
 import { enrollmentsRouter, studentsRouter } from "./modules/students/students.routes.js";
 import { teachersRouter } from "./modules/teachers/teachers.routes.js";
 
@@ -51,6 +52,7 @@ export function createApp() {
   app.use("/api/v1/exams", examsRouter);
   app.use("/api/v1/assessments", assessmentsRouter);
   app.use("/api/v1", marksRouter);
+  app.use("/api/v1/results", resultsRouter);
   app.use("/api/v1/students", studentsRouter);
   app.use("/api/v1/enrollments", enrollmentsRouter);
 
