@@ -15,6 +15,7 @@ export const createStudentSchema = z.object({
 });
 
 export const updateStudentSchema = z.object({
+  studentCode: z.string().trim().min(1, "Student ID is required").max(40).optional(),
   fullName: z.string().trim().min(2).max(120).optional(),
   dateOfBirth: z.string().date().nullable().optional(),
   gender: z.string().trim().max(30).nullable().optional(),

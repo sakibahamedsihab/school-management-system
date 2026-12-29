@@ -9,6 +9,7 @@ import {
   EyeOff,
   ListFilter,
   Loader2,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -68,6 +69,21 @@ export default function StudentsPage() {
   const [classPagination, setClassPagination] = useState<PaginationMeta>(EMPTY_PAGINATION);
   const [classPage, setClassPage] = useState(1);
   const [loadingClass, setLoadingClass] = useState(false);
+
+  // Edit modal state
+  const [editTarget, setEditTarget] = useState<StudentItem | null>(null);
+  const [editStudentCode, setEditStudentCode] = useState("");
+  const [editFullName, setEditFullName] = useState("");
+  const [editDateOfBirth, setEditDateOfBirth] = useState("");
+  const [editGender, setEditGender] = useState("");
+  const [editGuardianName, setEditGuardianName] = useState("");
+  const [editGuardianPhone, setEditGuardianPhone] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editAdmissionDate, setEditAdmissionDate] = useState("");
+  const [editIsActive, setEditIsActive] = useState(true);
+  const [loadingEdit, setLoadingEdit] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   // Delete modal state
   const [deleteTarget, setDeleteTarget] = useState<StudentItem | null>(null);
@@ -212,6 +228,104 @@ export default function StudentsPage() {
       setError(err instanceof Error ? err.message : "Could not add student");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function toDateInputValue(value: string | null): string {
+    return value ? value.slice(0, 10) : "";
+  }
+
+  async function openEditModal(student: StudentItem) {
+    setEditTarget(student);
+    setEditError(null);
+    setEditStudentCode(student.studentCode);
+    setEditFullName(student.fullName);
+    setEditDateOfBirth(toDateInputValue(student.dateOfBirth));
+    setEditGender(student.gender ?? "");
+    setEditGuardianName(student.guardianName ?? "");
+    setEditGuardianPhone(student.guardianPhone ?? "");
+    setEditAddress(student.address ?? "");
+    setEditAdmissionDate(toDateInputValue(student.admissionDate));
+    setEditIsActive(student.isActive);
+    setLoadingEdit(true);
+
+    try {
+      const res = await apiRequest<ApiSuccess<StudentItem>>(`/students/${student.id}`);
+      const fresh = res.data;
+      setEditStudentCode(fresh.studentCode);
+      setEditFullName(fresh.fullName);
+      setEditDateOfBirth(toDateInputValue(fresh.dateOfBirth));
+      setEditGender(fresh.gender ?? "");
+      setEditGuardianName(fresh.guardianName ?? "");
+      setEditGuardianPhone(fresh.guardianPhone ?? "");
+      setEditAddress(fresh.address ?? "");
+      setEditAdmissionDate(toDateInputValue(fresh.admissionDate));
+      setEditIsActive(fresh.isActive);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Could not load student details");
+    } finally {
+      setLoadingEdit(false);
+    }
+  }
+
+  function closeEditModal() {
+    if (savingEdit) return;
+    setEditTarget(null);
+    setEditError(null);
+  }
+
+  async function handleEditSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget || savingEdit || loadingEdit) return;
+
+    setEditError(null);
+    setMessage(null);
+    setError(null);
+
+    const trimmedCode = editStudentCode.trim();
+    const trimmedName = editFullName.trim();
+
+    if (!trimmedCode) {
+      setEditError("Student ID is required.");
+      return;
+    }
+    if (trimmedName.length < 2) {
+      setEditError("Student Name must be at least 2 characters.");
+      return;
+    }
+
+    const optionalText = (value: string): string | null => {
+      const trimmed = value.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    };
+
+    setSavingEdit(true);
+    try {
+      await apiRequest(`/students/${editTarget.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          studentCode: trimmedCode,
+          fullName: trimmedName,
+          dateOfBirth: editDateOfBirth || null,
+          gender: optionalText(editGender),
+          guardianName: optionalText(editGuardianName),
+          guardianPhone: optionalText(editGuardianPhone),
+          address: optionalText(editAddress),
+          admissionDate: editAdmissionDate || null,
+          isActive: editIsActive,
+        }),
+      });
+      setEditTarget(null);
+      setMessage(`Student "${trimmedName}" updated successfully!`);
+      if (tab === "all") {
+        await loadAllStudents();
+      } else if (filterClassId) {
+        await loadClassStudents();
+      }
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Could not update student");
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -453,14 +567,24 @@ export default function StudentsPage() {
                       </div>
                     </div>
                     {isAdmin ? (
-                      <button
-                        type="button"
-                        onClick={() => openDeleteModal(s)}
-                        aria-label={`Delete ${s.fullName}`}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void openEditModal(s)}
+                          aria-label={`Edit ${s.fullName}`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-100 bg-violet-50 text-violet-600 transition hover:bg-violet-100"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDeleteModal(s)}
+                          aria-label={`Delete ${s.fullName}`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 ))}
@@ -608,15 +732,25 @@ export default function StudentsPage() {
                           </span>
                         </td>
                         {isAdmin ? (
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openDeleteModal(student)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Delete
-                            </button>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void openEditModal(student)}
+                                className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 transition hover:bg-violet-100"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDeleteModal(student)}
+                                className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </button>
+                            </div>
                           </td>
                         ) : null}
                       </tr>
@@ -656,6 +790,249 @@ export default function StudentsPage() {
           )}
         </section>
       )}
+
+      {/* Edit Student Modal */}
+      {editTarget ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-student-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+        >
+          <form
+            onSubmit={handleEditSubmit}
+            noValidate
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-violet-600">
+                  <Pencil className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 id="edit-student-title" className="text-lg font-bold text-slate-900">
+                    Edit Student
+                  </h2>
+                  <p className="text-xs font-semibold text-slate-500">
+                    {editTarget.fullName} • {editTarget.studentCode}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingEdit || loadingEdit}
+                onClick={closeEditModal}
+                aria-label="Close"
+                className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-40"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {loadingEdit ? (
+              <div className="mt-6 flex items-center justify-center gap-2 rounded-2xl bg-slate-50 p-8 text-sm font-semibold text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin text-violet-600" />
+                Loading student details...
+              </div>
+            ) : (
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="edit-student-code"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Student ID *
+                  </label>
+                  <input
+                    id="edit-student-code"
+                    type="text"
+                    required
+                    disabled={savingEdit}
+                    value={editStudentCode}
+                    onChange={(e) => setEditStudentCode(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-full-name"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Student Name *
+                  </label>
+                  <input
+                    id="edit-full-name"
+                    type="text"
+                    required
+                    disabled={savingEdit}
+                    value={editFullName}
+                    onChange={(e) => setEditFullName(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-date-of-birth"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Date of Birth
+                  </label>
+                  <input
+                    id="edit-date-of-birth"
+                    type="date"
+                    disabled={savingEdit}
+                    value={editDateOfBirth}
+                    onChange={(e) => setEditDateOfBirth(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-gender"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Gender
+                  </label>
+                  <input
+                    id="edit-gender"
+                    type="text"
+                    maxLength={30}
+                    disabled={savingEdit}
+                    value={editGender}
+                    onChange={(e) => setEditGender(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-guardian-name"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Guardian Name
+                  </label>
+                  <input
+                    id="edit-guardian-name"
+                    type="text"
+                    maxLength={120}
+                    disabled={savingEdit}
+                    value={editGuardianName}
+                    onChange={(e) => setEditGuardianName(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-guardian-phone"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Guardian Phone
+                  </label>
+                  <input
+                    id="edit-guardian-phone"
+                    type="tel"
+                    maxLength={30}
+                    disabled={savingEdit}
+                    value={editGuardianPhone}
+                    onChange={(e) => setEditGuardianPhone(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="edit-address"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Address
+                  </label>
+                  <input
+                    id="edit-address"
+                    type="text"
+                    maxLength={255}
+                    disabled={savingEdit}
+                    value={editAddress}
+                    onChange={(e) => setEditAddress(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-admission-date"
+                    className="mb-1 block text-xs font-bold text-slate-600"
+                  >
+                    Admission Date
+                  </label>
+                  <input
+                    id="edit-admission-date"
+                    type="date"
+                    disabled={savingEdit}
+                    value={editAdmissionDate}
+                    onChange={(e) => setEditAdmissionDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-violet-500 focus:bg-white focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-700">
+                    <input
+                      type="checkbox"
+                      disabled={savingEdit}
+                      checked={editIsActive}
+                      onChange={(e) => setEditIsActive(e.target.checked)}
+                      className="h-4 w-4 accent-violet-600"
+                    />
+                    Active Student
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {editError ? (
+              <div
+                role="alert"
+                className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700"
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                {editError}
+              </div>
+            ) : null}
+
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={savingEdit || loadingEdit}
+                onClick={closeEditModal}
+                className="rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit || loadingEdit}
+                className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 py-2.5 text-sm font-bold text-white transition hover:bg-violet-700 disabled:opacity-50"
+              >
+                {savingEdit ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="h-4 w-4" />
+                    Save Changes
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {/* Secure Student Deletion Confirmation Modal */}
       {deleteTarget ? (
