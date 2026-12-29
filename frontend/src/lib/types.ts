@@ -47,6 +47,12 @@ export interface Subject {
   schoolClass: { id: string; name: string; code: string; displayOrder: number };
 }
 
+export interface TeacherClassAssignment {
+  id: string;
+  schoolClass: { id: string; name: string };
+  academicYear: { id: string; year: number; name: string };
+}
+
 export interface TeacherItem {
   id: string;
   fullName: string;
@@ -55,6 +61,7 @@ export interface TeacherItem {
   designation: string | null;
   isActive: boolean;
   user: { id: string; email: string; status: string };
+  classTeacherAssignments?: TeacherClassAssignment[];
 }
 
 export interface StudentItem {

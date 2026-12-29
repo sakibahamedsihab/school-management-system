@@ -86,7 +86,7 @@ export async function createTeacher(input: CreateTeacherInput) {
       },
     });
 
-    return tx.teacher.create({
+    const teacher = await tx.teacher.create({
       data: {
         userId: user.id,
         fullName: input.fullName,
@@ -95,9 +95,44 @@ export async function createTeacher(input: CreateTeacherInput) {
         designation: input.designation,
         joiningDate: input.joiningDate ? new Date(`${input.joiningDate}T00:00:00.000Z`) : undefined,
       },
+    });
+
+    if (input.classTeacherClassIds && input.classTeacherClassIds.length > 0) {
+      let targetYearId = input.academicYearId;
+      if (!targetYearId) {
+        const activeYear = await tx.academicYear.findFirst({
+          where: { isActive: true },
+          select: { id: true },
+        });
+        targetYearId = activeYear?.id;
+      }
+
+      if (targetYearId) {
+        const uniqueClassIds = Array.from(new Set(input.classTeacherClassIds));
+        await tx.classTeacherAssignment.createMany({
+          data: uniqueClassIds.map((schoolClassId) => ({
+            teacherId: teacher.id,
+            schoolClassId,
+            academicYearId: targetYearId,
+            isActive: true,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    }
+
+    return tx.teacher.findUniqueOrThrow({
+      where: { id: teacher.id },
       include: {
         user: {
           select: { id: true, email: true, status: true },
+        },
+        classTeacherAssignments: {
+          where: { isActive: true },
+          include: {
+            schoolClass: { select: { id: true, name: true } },
+            academicYear: { select: { id: true, year: true, name: true } },
+          },
         },
       },
     });

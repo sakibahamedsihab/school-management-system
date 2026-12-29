@@ -8,6 +8,9 @@ export const createTeacherSchema = z.object({
   phone: z.string().trim().min(5).max(30).optional(),
   designation: z.string().trim().max(80).optional(),
   joiningDate: z.string().date().optional(),
+  // Optional: assign as class teacher for one or more classes right at creation time
+  academicYearId: z.string().min(1).optional(),
+  classTeacherClassIds: z.array(z.string().min(1)).optional(),
 });
 
 export const updateTeacherSchema = z.object({
