@@ -105,14 +105,14 @@
 
 ### Task 1.3: Authorization
 
-- [ ] Implement Admin and Teacher role checks.
-- [ ] Implement class-teacher assignment checks for attendance.
-- [ ] Implement subject-teacher assignment checks for marks.
-- [ ] Support multiple assignments and combined class-teacher/subject-teacher responsibilities.
-- [ ] Ensure a class teacher cannot take attendance for another class.
-- [ ] Ensure a subject teacher cannot access another subject's marks.
-- [ ] Allow Admin mark corrections only through an explicit audited override path.
-- [ ] Test direct API access with unauthorized IDs.
+- [x] Implement Admin and Teacher role checks.
+- [x] Implement class-teacher assignment checks for attendance.
+- [x] Implement subject-teacher assignment checks for marks.
+- [x] Support multiple assignments and combined class-teacher/subject-teacher responsibilities.
+- [x] Ensure a class teacher cannot take attendance for another class.
+- [x] Ensure a subject teacher cannot access another subject's marks.
+- [x] Allow Admin mark corrections only through an explicit audited override path.
+- [x] Test direct API access with unauthorized IDs.
 
 **Acceptance:** A teacher cannot access another class or subject by changing request parameters.
 
