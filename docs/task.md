@@ -208,11 +208,11 @@
 
 ### PWA — required in the first release
 
-- [ ] Add web app manifest and app icons.
-- [ ] Use a maintained Next.js-compatible service-worker approach.
-- [ ] Define safe caching rules.
-- [ ] Do not casually cache private student data or authenticated API responses.
-- [ ] Offline attendance/marks entry is not in current scope.
+- [x] Add web app manifest and app icons.
+- [x] Use a maintained Next.js-compatible service-worker approach.
+- [x] Define safe caching rules.
+- [x] Do not casually cache private student data or authenticated API responses.
+- [x] Offline attendance/marks entry is not in current scope.
 - [ ] Test installation, launch, and update behavior.
 
 ### Future Android application
