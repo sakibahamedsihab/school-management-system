@@ -24,43 +24,52 @@ import {
 
 export const academicRouter = Router();
 
-academicRouter.use(requireAuth);
-
 // Academic Years
-academicRouter.get("/academic-years", listAcademicYearsController);
+academicRouter.get("/academic-years", requireAuth, listAcademicYearsController);
 academicRouter.post(
   "/academic-years",
+  requireAuth,
   requireAdmin,
   validateBody(createAcademicYearSchema),
   createAcademicYearController
 );
 academicRouter.patch(
   "/academic-years/:id",
+  requireAuth,
   requireAdmin,
   validateBody(updateAcademicYearSchema),
   updateAcademicYearController
 );
 
 // School Classes
-academicRouter.get("/classes", listClassesController);
-academicRouter.post("/classes", requireAdmin, validateBody(createClassSchema), createClassController);
+academicRouter.get("/classes", requireAuth, listClassesController);
+academicRouter.post(
+  "/classes",
+  requireAuth,
+  requireAdmin,
+  validateBody(createClassSchema),
+  createClassController
+);
 academicRouter.patch(
   "/classes/:id",
+  requireAuth,
   requireAdmin,
   validateBody(updateClassSchema),
   updateClassController
 );
 
 // Subjects
-academicRouter.get("/subjects", listSubjectsController);
+academicRouter.get("/subjects", requireAuth, listSubjectsController);
 academicRouter.post(
   "/subjects",
+  requireAuth,
   requireAdmin,
   validateBody(createSubjectSchema),
   createSubjectController
 );
 academicRouter.patch(
   "/subjects/:id",
+  requireAuth,
   requireAdmin,
   validateBody(updateSubjectSchema),
   updateSubjectController

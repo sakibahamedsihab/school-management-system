@@ -14,17 +14,30 @@ import {
 import { adminOverrideMarkSchema, saveMarksBatchSchema } from "./marks.schema.js";
 
 export const marksRouter = Router();
-marksRouter.use(requireAuth, requireTeacherOrAdmin);
 
-marksRouter.get("/assessments/:assessmentId/marks", getAssessmentMarksController);
+marksRouter.get(
+  "/assessments/:assessmentId/marks",
+  requireAuth,
+  requireTeacherOrAdmin,
+  getAssessmentMarksController
+);
 marksRouter.put(
   "/assessments/:assessmentId/marks",
+  requireAuth,
+  requireTeacherOrAdmin,
   validateBody(saveMarksBatchSchema),
   saveMarksBatchController
 );
-marksRouter.post("/assessments/:assessmentId/marks/submit", submitMarksController);
+marksRouter.post(
+  "/assessments/:assessmentId/marks/submit",
+  requireAuth,
+  requireTeacherOrAdmin,
+  submitMarksController
+);
 marksRouter.patch(
   "/marks/:markId/override",
+  requireAuth,
+  requireTeacherOrAdmin,
   validateBody(adminOverrideMarkSchema),
   requireAdminMarkOverride,
   adminOverrideMarkController

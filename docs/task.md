@@ -227,8 +227,8 @@
 
 ## Phase 9 — Testing, Deployment, and Backup
 
-- [ ] Unit-test backend services and result calculations.
-- [ ] API-test authentication, roles, and assignment permissions.
+- [x] Unit-test backend services and result calculations.
+- [x] API-test authentication, roles, and assignment permissions.
 - [ ] End-to-end test core web workflows.
 - [ ] Test concurrent attendance/marks updates and submission locks.
 - [ ] Configure production environment variables.
