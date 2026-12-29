@@ -1,12 +1,18 @@
 import type { RequestHandler } from "express";
 import { AppError } from "../../lib/errors.js";
 import {
+  getAssignedAttendanceClasses,
   getAttendanceSummaryReport,
   getClassAttendanceRoster,
   getStudentAttendanceReport,
   submitAttendanceBatch,
   updateAttendanceEntry,
 } from "./attendance.service.js";
+
+export const getMyClassesController: RequestHandler = async (req, res) => {
+  const data = await getAssignedAttendanceClasses(req.auth!);
+  res.status(200).json({ success: true, data });
+};
 
 export const getRosterController: RequestHandler = async (req, res) => {
   const schoolClassId = String(req.query.schoolClassId ?? "").trim();

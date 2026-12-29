@@ -76,6 +76,7 @@ export default function AttendancePage() {
   const [tab, setTab] = useState<"take" | "summary">("take");
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [setupLoaded, setSetupLoaded] = useState(false);
   const [academicYearId, setAcademicYearId] = useState("");
   const [schoolClassId, setSchoolClassId] = useState("");
   const [date, setDate] = useState(today);
@@ -102,20 +103,24 @@ export default function AttendancePage() {
   }, []);
 
   useEffect(() => {
-    Promise.all([
-      apiRequest<ApiSuccess<{ items: AcademicYear[] }>>("/academic-years"),
-      apiRequest<ApiSuccess<{ items: SchoolClass[] }>>("/classes"),
-    ])
-      .then(([yRes, cRes]) => {
-        setYears(yRes.data.items);
-        setClasses(cRes.data.items);
-        const activeYear = yRes.data.items.find((y) => y.isActive) ?? yRes.data.items[0];
-        const class1 =
-          cRes.data.items.find((c) => c.code === "CLASS_1") ?? cRes.data.items[0];
+    apiRequest<
+      ApiSuccess<{
+        academicYears: AcademicYear[];
+        classes: SchoolClass[];
+      }>
+    >("/attendance/my-classes")
+      .then((res) => {
+        setYears(res.data.academicYears);
+        setClasses(res.data.classes);
+        const activeYear =
+          res.data.academicYears.find((y) => y.isActive) ?? res.data.academicYears[0];
+        const firstClass =
+          res.data.classes.find((c) => c.code === "CLASS_1") ?? res.data.classes[0];
         if (activeYear) setAcademicYearId(activeYear.id);
-        if (class1) setSchoolClassId(class1.id);
+        if (firstClass) setSchoolClassId(firstClass.id);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load"));
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load"))
+      .finally(() => setSetupLoaded(true));
   }, []);
 
   const loadRoster = useCallback(async () => {
@@ -299,8 +304,22 @@ export default function AttendancePage() {
       title="Attendance"
       icon={<CalendarCheck className="h-6 w-6 text-emerald-600" />}
     >
-      {/* Top Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+      {setupLoaded && classes.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-14 text-center shadow-sm">
+          <span className="flex h-20 w-20 items-center justify-center rounded-3xl bg-amber-50 text-amber-600">
+            <Lock className="h-10 w-10" />
+          </span>
+          <h2 className="mt-5 text-xl font-bold text-slate-900">
+            No Class Assigned
+          </h2>
+          <p className="mt-2 max-w-sm text-sm text-slate-500">
+            You are not assigned as a class teacher for any class yet. Please contact the Admin to assign a class.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Top Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={schoolClassId}
@@ -641,6 +660,8 @@ export default function AttendancePage() {
         onCancel={() => setShowSubmitModal(false)}
         onConfirm={submitBatch}
       />
+        </>
+      )}
     </AppShell>
   );
 }

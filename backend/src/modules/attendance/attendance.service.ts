@@ -4,6 +4,7 @@ import type { AuthContext } from "../../middleware/auth.js";
 import {
   assertCanAccessClassAttendance,
   assertCanEditAttendanceWithinWindow,
+  isAdmin,
 } from "../assignments/authorization.service.js";
 import type {
   SubmitAttendanceBatchInput,
@@ -18,6 +19,77 @@ function parseIsoDate(dateStr: string): Date {
 
 function getTodayIsoUtc(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+export async function getAssignedAttendanceClasses(auth: AuthContext) {
+  const prisma = getPrisma();
+
+  if (isAdmin(auth)) {
+    const [years, classes] = await Promise.all([
+      prisma.academicYear.findMany({
+        orderBy: { year: "desc" },
+        select: { id: true, year: true, name: true, isActive: true },
+      }),
+      prisma.schoolClass.findMany({
+        where: { isActive: true },
+        orderBy: { displayOrder: "asc" },
+        select: { id: true, name: true, code: true, displayOrder: true },
+      }),
+    ]);
+
+    return {
+      isAdmin: true,
+      academicYears: years,
+      classes,
+      assignments: classes.flatMap((c) =>
+        years.map((y) => ({
+          schoolClassId: c.id,
+          academicYearId: y.id,
+        }))
+      ),
+    };
+  }
+
+  if (!auth.teacherId) {
+    return { isAdmin: false, academicYears: [], classes: [], assignments: [] };
+  }
+
+  const rows = await prisma.classTeacherAssignment.findMany({
+    where: {
+      teacherId: auth.teacherId,
+      isActive: true,
+      schoolClass: { isActive: true },
+    },
+    include: {
+      schoolClass: { select: { id: true, name: true, code: true, displayOrder: true } },
+      academicYear: { select: { id: true, year: true, name: true, isActive: true } },
+    },
+    orderBy: [
+      { academicYear: { year: "desc" } },
+      { schoolClass: { displayOrder: "asc" } },
+    ],
+  });
+
+  const yearMap = new Map<string, { id: string; year: number; name: string; isActive: boolean }>();
+  const classMap = new Map<
+    string,
+    { id: string; name: string; code: string; displayOrder: number }
+  >();
+
+  for (const row of rows) {
+    yearMap.set(row.academicYear.id, row.academicYear);
+    classMap.set(row.schoolClass.id, row.schoolClass);
+  }
+
+  return {
+    isAdmin: false,
+    academicYears: Array.from(yearMap.values()).sort((a, b) => b.year - a.year),
+    classes: Array.from(classMap.values()).sort((a, b) => a.displayOrder - b.displayOrder),
+    assignments: rows.map((r) => ({
+      schoolClassId: r.schoolClassId,
+      academicYearId: r.academicYearId,
+    })),
+  };
 }
 
 export async function getClassAttendanceRoster(

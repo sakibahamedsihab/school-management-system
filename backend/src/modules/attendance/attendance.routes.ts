@@ -3,6 +3,7 @@ import { requireAuth } from "../../middleware/auth.js";
 import { requireTeacherOrAdmin } from "../../middleware/authorize.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
+  getMyClassesController,
   getRosterController,
   getStudentReportController,
   getSummaryReportController,
@@ -18,6 +19,7 @@ export const attendanceRouter = Router();
 
 attendanceRouter.use(requireAuth, requireTeacherOrAdmin);
 
+attendanceRouter.get("/my-classes", getMyClassesController);
 attendanceRouter.get("/roster", getRosterController);
 attendanceRouter.post("/", validateBody(submitAttendanceBatchSchema), submitAttendanceBatchController);
 attendanceRouter.patch("/:id", validateBody(updateAttendanceEntrySchema), updateAttendanceEntryController);
