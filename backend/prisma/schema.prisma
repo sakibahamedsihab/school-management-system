@@ -1,7 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// School Management System — Prisma Schema (Prisma ORM 7 + PostgreSQL)
+// Single-school architecture: no tenant/Super Admin models, no class sections.
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +8,539 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum RoleCode {
+  ADMIN
+  TEACHER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  PROMOTED
+  RETAINED
+  TRANSFERRED
+  GRADUATED
+  WITHDRAWN
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+enum ExamType {
+  TUTORIAL_1
+  TUTORIAL_2
+  HALF_YEARLY
+  TUTORIAL_3
+  TUTORIAL_4
+  YEARLY
+}
+
+enum MarkEntryStatus {
+  DRAFT
+  SUBMITTED
+  LOCKED
+}
+
+enum ResultStatus {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+}
+
+// ============================================================================
+// Identity & Access
+// ============================================================================
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  username     String?    @unique
+  passwordHash String
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  roles         UserRole[]
+  teacher       Teacher?
+  refreshTokens RefreshToken[]
+
+  submittedAttendanceSessions AttendanceSession[]  @relation("AttendanceSessionSubmittedBy")
+  createdAttendances          Attendance[]         @relation("AttendanceCreatedBy")
+  updatedAttendances          Attendance[]         @relation("AttendanceUpdatedBy")
+  attendanceAudits            AttendanceAuditLog[] @relation("AttendanceAuditActor")
+
+  submittedMarks   Mark[]         @relation("MarkSubmittedBy")
+  enteredMarks     Mark[]         @relation("MarkEnteredBy")
+  updatedMarks     Mark[]         @relation("MarkUpdatedBy")
+  markAudits       MarkAuditLog[] @relation("MarkAuditActor")
+  publishedResults PublishedResult[] @relation("PublishedResultBy")
+
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  code        RoleCode @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  replacedByTokenId String?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Teacher {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  employeeCode String?   @unique
+  fullName     String
+  phone        String?
+  designation  String?
+  joiningDate  DateTime? @db.Date
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user                     User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  classTeacherAssignments  ClassTeacherAssignment[]
+  subjectTeacherAssignments SubjectTeacherAssignment[]
+
+  @@index([isActive])
+  @@map("teachers")
+}
+
+// ============================================================================
+// Academic Structure (January–December, Play/Nursery/Class 1–10, No Sections)
+// ============================================================================
+
+model AcademicYear {
+  id        String   @id @default(cuid())
+  year      Int      @unique
+  name      String   @unique
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  isActive  Boolean  @default(false)
+  isClosed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  enrollments               Enrollment[]
+  classTeacherAssignments   ClassTeacherAssignment[]
+  subjectTeacherAssignments SubjectTeacherAssignment[]
+  exams                     Exam[]
+  attendanceSessions        AttendanceSession[]
+  publishedResults          PublishedResult[]
+
+  @@index([isActive])
+  @@map("academic_years")
+}
+
+model SchoolClass {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  code         String   @unique
+  displayOrder Int      @unique
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subjects                  Subject[]
+  enrollments               Enrollment[]
+  classTeacherAssignments   ClassTeacherAssignment[]
+  subjectTeacherAssignments SubjectTeacherAssignment[]
+  attendanceSessions        AttendanceSession[]
+  gradingPolicies           GradingPolicy[]
+
+  @@map("school_classes")
+}
+
+model Subject {
+  id            String   @id @default(cuid())
+  schoolClassId String
+  name          String
+  code          String?
+  displayOrder  Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  schoolClass               SchoolClass                @relation(fields: [schoolClassId], references: [id], onDelete: Restrict)
+  subjectTeacherAssignments SubjectTeacherAssignment[]
+  assessments               Assessment[]
+
+  @@unique([schoolClassId, name])
+  @@index([schoolClassId, isActive])
+  @@map("subjects")
+}
+
+model Student {
+  id           String    @id @default(cuid())
+  studentCode  String    @unique
+  fullName     String
+  dateOfBirth  DateTime? @db.Date
+  gender       String?
+  guardianName String?
+  guardianPhone String?
+  address      String?
+  admissionDate DateTime? @db.Date
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  enrollments Enrollment[]
+
+  @@index([fullName])
+  @@index([isActive])
+  @@map("students")
+}
+
+model Enrollment {
+  id             String           @id @default(cuid())
+  studentId      String
+  schoolClassId  String
+  academicYearId String
+  rollNumber     Int?
+  status         EnrollmentStatus @default(ACTIVE)
+  promotedFromId String?          @unique
+  enrolledAt     DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  schoolClass  SchoolClass  @relation(fields: [schoolClassId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  promotedFrom Enrollment?  @relation("EnrollmentPromotion", fields: [promotedFromId], references: [id], onDelete: SetNull)
+  promotedTo   Enrollment?  @relation("EnrollmentPromotion")
+
+  attendances      Attendance[]
+  marks            Mark[]
+  publishedResults PublishedResult[]
+
+  @@unique([studentId, academicYearId])
+  @@unique([schoolClassId, academicYearId, rollNumber])
+  @@index([schoolClassId, academicYearId, status])
+  @@index([academicYearId])
+  @@map("enrollments")
+}
+
+// ============================================================================
+// Teacher Assignments (multiple non-exclusive assignments supported)
+// ============================================================================
+
+model ClassTeacherAssignment {
+  id             String   @id @default(cuid())
+  teacherId      String
+  schoolClassId  String
+  academicYearId String
+  isActive       Boolean  @default(true)
+  assignedAt     DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  teacher      Teacher      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  schoolClass  SchoolClass  @relation(fields: [schoolClassId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+
+  @@unique([teacherId, schoolClassId, academicYearId])
+  @@index([schoolClassId, academicYearId, isActive])
+  @@index([teacherId, isActive])
+  @@map("class_teacher_assignments")
+}
+
+model SubjectTeacherAssignment {
+  id             String   @id @default(cuid())
+  teacherId      String
+  schoolClassId  String
+  subjectId      String
+  academicYearId String
+  isActive       Boolean  @default(true)
+  assignedAt     DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  teacher      Teacher      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  schoolClass  SchoolClass  @relation(fields: [schoolClassId], references: [id], onDelete: Restrict)
+  subject      Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+
+  @@unique([teacherId, subjectId, academicYearId])
+  @@index([schoolClassId, subjectId, academicYearId, isActive])
+  @@index([teacherId, isActive])
+  @@map("subject_teacher_assignments")
+}
+
+// ============================================================================
+// Daily Attendance (once per day per class; 30-minute teacher edit window)
+// ============================================================================
+
+model AttendanceSession {
+  id             String   @id @default(cuid())
+  schoolClassId  String
+  academicYearId String
+  date           DateTime @db.Date
+  submittedById  String
+  submittedAt    DateTime @default(now())
+  editDeadlineAt DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  schoolClass  SchoolClass  @relation(fields: [schoolClassId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  submittedBy  User         @relation("AttendanceSessionSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  records      Attendance[]
+
+  @@unique([schoolClassId, academicYearId, date])
+  @@index([date])
+  @@index([academicYearId, date])
+  @@map("attendance_sessions")
+}
+
+model Attendance {
+  id           String           @id @default(cuid())
+  sessionId    String
+  enrollmentId String
+  date         DateTime         @db.Date
+  status       AttendanceStatus
+  createdById  String
+  updatedById  String?
+  submittedAt  DateTime         @default(now())
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  session    AttendanceSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  enrollment Enrollment           @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  createdBy  User                 @relation("AttendanceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy  User?                @relation("AttendanceUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  auditLogs  AttendanceAuditLog[]
+
+  @@unique([enrollmentId, date])
+  @@index([sessionId])
+  @@index([date, status])
+  @@map("attendances")
+}
+
+model AttendanceAuditLog {
+  id             String           @id @default(cuid())
+  attendanceId   String
+  actorId        String
+  previousStatus AttendanceStatus
+  newStatus      AttendanceStatus
+  reason         String
+  isAdminOverride Boolean         @default(false)
+  createdAt      DateTime         @default(now())
+
+  attendance Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  actor      User       @relation("AttendanceAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([attendanceId])
+  @@index([actorId])
+  @@map("attendance_audit_logs")
+}
+
+// ============================================================================
+// Examinations & Marks (6 assessments per year, dynamic subject totals)
+// ============================================================================
+
+model Exam {
+  id                 String   @id @default(cuid())
+  academicYearId     String
+  type               ExamType
+  name               String
+  displayOrder       Int
+  maxMarksPerSubject Int
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  assessments  Assessment[]
+
+  @@unique([academicYearId, type])
+  @@unique([academicYearId, displayOrder])
+  @@map("exams")
+}
+
+model Assessment {
+  id           String          @id @default(cuid())
+  examId       String
+  subjectId    String
+  maxMarks     Int
+  status       MarkEntryStatus @default(DRAFT)
+  submittedAt  DateTime?
+  lockedAt     DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Restrict)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  marks   Mark[]
+
+  @@unique([examId, subjectId])
+  @@index([subjectId])
+  @@index([status])
+  @@map("assessments")
+}
+
+model Mark {
+  id            String          @id @default(cuid())
+  assessmentId  String
+  enrollmentId  String
+  // Null represents an unentered/missing mark — distinct from a genuine zero (0).
+  obtainedMarks Decimal?        @db.Decimal(5, 2)
+  status        MarkEntryStatus @default(DRAFT)
+  enteredById   String?
+  updatedById   String?
+  submittedById String?
+  submittedAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  assessment  Assessment     @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  enrollment  Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  enteredBy   User?          @relation("MarkEnteredBy", fields: [enteredById], references: [id], onDelete: Restrict)
+  updatedBy   User?          @relation("MarkUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  submittedBy User?          @relation("MarkSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  auditLogs   MarkAuditLog[]
+
+  @@unique([assessmentId, enrollmentId])
+  @@index([enrollmentId])
+  @@index([assessmentId, status])
+  @@map("marks")
+}
+
+model MarkAuditLog {
+  id            String   @id @default(cuid())
+  markId        String
+  actorId       String
+  previousValue Decimal? @db.Decimal(5, 2)
+  newValue      Decimal? @db.Decimal(5, 2)
+  reason        String
+  isAdminOverride Boolean @default(false)
+  createdAt     DateTime @default(now())
+
+  mark  Mark @relation(fields: [markId], references: [id], onDelete: Cascade)
+  actor User @relation("MarkAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([markId])
+  @@index([actorId])
+  @@map("mark_audit_logs")
+}
+
+// ============================================================================
+// Configurable Grading Policy & Published Result Snapshots
+// Exact Bangladesh bands, fail-in-GPA, rounding, and merit rules stay
+// configurable and unconfirmed until approved by school policy.
+// ============================================================================
+
+model GradingPolicy {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  schoolClassId String?
+  description   String?
+  isConfirmed   Boolean  @default(false)
+  isActive      Boolean  @default(false)
+  roundingMode  String?
+  failGpaPolicy String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  schoolClass      SchoolClass?      @relation(fields: [schoolClassId], references: [id], onDelete: SetNull)
+  bands            GradeBand[]
+  publishedResults PublishedResult[]
+
+  @@index([schoolClassId, isActive])
+  @@map("grading_policies")
+}
+
+model GradeBand {
+  id              String  @id @default(cuid())
+  gradingPolicyId String
+  letterGrade     String
+  gradePoint      Decimal @db.Decimal(3, 2)
+  minPercentage   Decimal @db.Decimal(5, 2)
+  maxPercentage   Decimal @db.Decimal(5, 2)
+  isPassing       Boolean @default(true)
+  displayOrder    Int
+
+  gradingPolicy GradingPolicy @relation(fields: [gradingPolicyId], references: [id], onDelete: Cascade)
+
+  @@unique([gradingPolicyId, letterGrade])
+  @@unique([gradingPolicyId, displayOrder])
+  @@map("grade_bands")
+}
+
+model PublishedResult {
+  id                  String       @id @default(cuid())
+  enrollmentId        String
+  academicYearId      String
+  gradingPolicyId     String?
+  version             Int          @default(1)
+  status              ResultStatus @default(DRAFT)
+  totalObtainedMarks  Decimal      @db.Decimal(7, 2)
+  totalMaxMarks       Int
+  percentage          Decimal?     @db.Decimal(5, 2)
+  overallLetterGrade  String?
+  overallGpa          Decimal?     @db.Decimal(3, 2)
+  hasFailedSubject    Boolean      @default(false)
+  isIncomplete        Boolean      @default(false)
+  meritPosition       Int?
+  // Immutable JSON snapshot of per-subject breakdown across all 6 assessments
+  snapshotJson        Json
+  publishedById       String?
+  publishedAt         DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  enrollment    Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  academicYear  AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  gradingPolicy GradingPolicy? @relation(fields: [gradingPolicyId], references: [id], onDelete: SetNull)
+  publishedBy   User?          @relation("PublishedResultBy", fields: [publishedById], references: [id], onDelete: Restrict)
+
+  @@unique([enrollmentId, version])
+  @@index([academicYearId, status])
+  @@index([enrollmentId, status])
+  @@map("published_results")
 }

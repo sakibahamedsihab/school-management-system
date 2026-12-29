@@ -70,7 +70,7 @@
 - [x] Configure the datasource URL using the installed Prisma 7 convention.
 - [x] Instantiate Prisma Client with the PostgreSQL adapter.
 - [x] Run `npx prisma validate`.
-- [ ] Run the first migration when the initial schema is ready.
+- [x] Run the first migration when the initial schema is ready.
 - [x] Add an Express database health check.
 
 **Acceptance:** Express executes a database query and `/api/v1/health` reports API/database status.
@@ -79,15 +79,15 @@
 
 ### Task 1.1: Design Prisma schema
 
-- [ ] Add `User`, `Role`, `UserRole`, and `Teacher`.
-- [ ] Use initial roles `ADMIN` and `TEACHER`; do not add multi-school Super Admin functionality.
-- [ ] Add `AcademicYear`, `SchoolClass`, `Subject`, `Student`, and `Enrollment`.
-- [ ] Add class-teacher and subject-teacher assignment models.
-- [ ] Do not add sections in the current schema unless a later requirement changes.
-- [ ] Add `Attendance` with `PRESENT` and `ABSENT` statuses and unique enrollment/date constraint.
-- [ ] Add `Exam`, `Assessment`, `Mark`, submission status, and audit data.
-- [ ] Add grading/result policy and published result snapshot/version models.
-- [ ] Add foreign keys, indexes, unique constraints, and appropriate numeric fields.
+- [x] Add `User`, `Role`, `UserRole`, and `Teacher`.
+- [x] Use initial roles `ADMIN` and `TEACHER`; do not add multi-school Super Admin functionality.
+- [x] Add `AcademicYear`, `SchoolClass`, `Subject`, `Student`, and `Enrollment`.
+- [x] Add class-teacher and subject-teacher assignment models.
+- [x] Do not add sections in the current schema unless a later requirement changes.
+- [x] Add `Attendance` with `PRESENT` and `ABSENT` statuses and unique enrollment/date constraint.
+- [x] Add `Exam`, `Assessment`, `Mark`, submission status, and audit data.
+- [x] Add grading/result policy and published result snapshot/version models.
+- [x] Add foreign keys, indexes, unique constraints, and appropriate numeric fields.
 
 **Acceptance:** Prisma validation and migration succeed; relationships and constraints are documented.
 
