@@ -140,7 +140,7 @@
 - [x] Store submitter and timestamps.
 - [x] Enforce the 30-minute teacher edit window on the backend.
 - [x] Add audited Admin correction if approved by school policy.
-- [ ] Build date selection and full-class attendance UI.
+- [x] Build date selection and full-class attendance UI.
 - [x] Add daily, monthly, yearly, and individual attendance reports/percentages.
 
 **Acceptance:** Assigned class teacher can submit and edit attendance within 30 minutes; unauthorized teachers cannot access or modify it.
@@ -157,7 +157,7 @@
 - [x] Keep missing marks distinct from zero.
 - [x] Submit and lock teacher marks.
 - [x] Allow Admin override after submission with previous/new value, actor, timestamp, and reason audit data.
-- [ ] Build assessment selector and whole-class marks-entry UI.
+- [x] Build assessment selector and whole-class marks-entry UI.
 
 **Acceptance:** Subject teacher can enter and submit marks only for assigned subject assessments; submitted marks are locked for the teacher.
 
@@ -192,14 +192,14 @@
 
 ## Phase 7 — Next.js Web Application
 
-- [ ] Build login page and role-aware dashboard.
-- [ ] Build Admin academic setup screens.
-- [ ] Build teacher/class/subject assignment screens.
-- [ ] Build class-teacher attendance screen.
-- [ ] Build subject-teacher whole-class marks-entry screen.
-- [ ] Build result and individual report-card screens.
-- [ ] Add loading, empty, error, and success states.
-- [ ] Make workflows responsive for desktop, tablet, and mobile browsers.
+- [x] Build login page and role-aware dashboard.
+- [x] Build Admin academic setup screens.
+- [x] Build teacher/class/subject assignment screens.
+- [x] Build class-teacher attendance screen.
+- [x] Build subject-teacher whole-class marks-entry screen.
+- [x] Build result and individual report-card screens.
+- [x] Add loading, empty, error, and success states.
+- [x] Make workflows responsive for desktop, tablet, and mobile browsers.
 - [ ] Check accessibility and keyboard navigation.
 
 **Acceptance:** Admin and teachers can complete their assigned workflows through the web frontend.
