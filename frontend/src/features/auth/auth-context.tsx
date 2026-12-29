@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import type { ApiSuccess, AuthUser } from "@/lib/types";
 
 interface AuthContextValue {
@@ -9,6 +9,8 @@ interface AuthContextValue {
   loading: boolean;
   isAdmin: boolean;
   isTeacher: boolean;
+  sessionExpired: boolean;
+  clearSessionExpired: () => void;
   refreshUser: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -19,13 +21,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const refreshUser = useCallback(async () => {
     try {
       const res = await apiRequest<ApiSuccess<{ user: AuthUser }>>("/auth/me");
       setUser(res.data.user);
-    } catch {
-      setUser(null);
+      setSessionExpired(false);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setUser((prev) => {
+          if (prev) setSessionExpired(true);
+          return null;
+        });
+      }
+      // On transient network/offline error, keep current state instead of forcing logout
     } finally {
       setLoading(false);
     }
@@ -41,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password, client: "web" }),
     });
     setUser(res.data.user);
+    setSessionExpired(false);
   }, []);
 
   const logout = useCallback(async () => {
@@ -51,14 +62,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
     } finally {
       setUser(null);
+      setSessionExpired(false);
     }
+  }, []);
+
+  const clearSessionExpired = useCallback(() => {
+    setSessionExpired(false);
   }, []);
 
   const isAdmin = Boolean(user?.roles.includes("ADMIN"));
   const isTeacher = Boolean(user?.roles.includes("TEACHER"));
 
   return (
-    <AuthContext.Provider value={{ user, loading, isAdmin, isTeacher, refreshUser, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        isAdmin,
+        isTeacher,
+        sessionExpired,
+        clearSessionExpired,
+        refreshUser,
+        login,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
