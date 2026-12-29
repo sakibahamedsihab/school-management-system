@@ -147,16 +147,16 @@
 
 ## Phase 4 — Exams and Marks
 
-- [ ] Admin configures the six annual assessments in the required order.
-- [ ] Set maximum marks per subject: T1 25, T2 25, Half-Yearly 100, T3 25, T4 25, Yearly 100.
-- [ ] Calculate exam maximum dynamically as subject count multiplied by per-subject maximum.
-- [ ] Fetch only assessments assigned to the logged-in subject teacher.
-- [ ] Fetch the full enrolled class roster for a marks-entry batch.
-- [ ] Enter marks for the whole class in one workflow.
-- [ ] Validate marks are within 0 and the subject/assessment maximum.
-- [ ] Keep missing marks distinct from zero.
-- [ ] Submit and lock teacher marks.
-- [ ] Allow Admin override after submission with previous/new value, actor, timestamp, and reason audit data.
+- [x] Admin configures the six annual assessments in the required order.
+- [x] Set maximum marks per subject: T1 25, T2 25, Half-Yearly 100, T3 25, T4 25, Yearly 100.
+- [x] Calculate exam maximum dynamically as subject count multiplied by per-subject maximum.
+- [x] Fetch only assessments assigned to the logged-in subject teacher.
+- [x] Fetch the full enrolled class roster for a marks-entry batch.
+- [x] Enter marks for the whole class in one workflow.
+- [x] Validate marks are within 0 and the subject/assessment maximum.
+- [x] Keep missing marks distinct from zero.
+- [x] Submit and lock teacher marks.
+- [x] Allow Admin override after submission with previous/new value, actor, timestamp, and reason audit data.
 - [ ] Build assessment selector and whole-class marks-entry UI.
 
 **Acceptance:** Subject teacher can enter and submit marks only for assigned subject assessments; submitted marks are locked for the teacher.
