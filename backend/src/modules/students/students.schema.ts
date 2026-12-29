@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+export const createStudentSchema = z.object({
+  studentCode: z.string().trim().min(1).max(40),
+  fullName: z.string().trim().min(2).max(120),
+  dateOfBirth: z.string().date().optional(),
+  gender: z.string().trim().max(30).optional(),
+  guardianName: z.string().trim().max(120).optional(),
+  guardianPhone: z.string().trim().max(30).optional(),
+  address: z.string().trim().max(255).optional(),
+  admissionDate: z.string().date().optional(),
+});
+
+export const updateStudentSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  dateOfBirth: z.string().date().nullable().optional(),
+  gender: z.string().trim().max(30).nullable().optional(),
+  guardianName: z.string().trim().max(120).nullable().optional(),
+  guardianPhone: z.string().trim().max(30).nullable().optional(),
+  address: z.string().trim().max(255).nullable().optional(),
+  admissionDate: z.string().date().nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const createEnrollmentSchema = z.object({
+  studentId: z.string().min(1),
+  schoolClassId: z.string().min(1),
+  academicYearId: z.string().min(1),
+  rollNumber: z.coerce.number().int().positive().optional(),
+});
+
+export const promoteStudentSchema = z.object({
+  fromEnrollmentId: z.string().min(1),
+  toSchoolClassId: z.string().min(1),
+  toAcademicYearId: z.string().min(1),
+  newRollNumber: z.coerce.number().int().positive().optional(),
+});
+
+export type CreateStudentInput = z.infer<typeof createStudentSchema>;
+export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
+export type CreateEnrollmentInput = z.infer<typeof createEnrollmentSchema>;
+export type PromoteStudentInput = z.infer<typeof promoteStudentSchema>;

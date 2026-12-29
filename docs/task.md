@@ -118,16 +118,16 @@
 
 ## Phase 2 — Admin Academic Setup
 
-- [ ] Create academic years with January–December dates.
-- [ ] Seed/configure classes: Play, Nursery, Class 1–10.
-- [ ] CRUD subjects by class; subject counts must be data-driven.
-- [ ] Create teacher profiles and user accounts from Admin workflows.
-- [ ] Assign class teachers to classes/academic years.
-- [ ] Assign subject teachers to class/subject/academic-year combinations.
-- [ ] CRUD student profiles.
-- [ ] Enroll students in a class for an academic year.
-- [ ] Implement promotion while preserving historical enrollment and results.
-- [ ] Add search, filtering, and pagination.
+- [x] Create academic years with January–December dates.
+- [x] Seed/configure classes: Play, Nursery, Class 1–10.
+- [x] CRUD subjects by class; subject counts must be data-driven.
+- [x] Create teacher profiles and user accounts from Admin workflows.
+- [x] Assign class teachers to classes/academic years.
+- [x] Assign subject teachers to class/subject/academic-year combinations.
+- [x] CRUD student profiles.
+- [x] Enroll students in a class for an academic year.
+- [x] Implement promotion while preserving historical enrollment and results.
+- [x] Add search, filtering, and pagination.
 
 **Acceptance:** Admin can configure a sample academic year, classes, subjects, teachers, assignments, and students without creating sections.
 
