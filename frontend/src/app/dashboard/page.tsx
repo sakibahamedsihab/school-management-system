@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   FileSpreadsheet,
   Home,
+  IdCard,
   Trophy,
   UserCheck,
   Users,
@@ -43,6 +44,14 @@ const TILES: Tile[] = [
     icon: Trophy,
     bg: "bg-amber-50 group-hover:bg-amber-100",
     color: "text-amber-600",
+  },
+  {
+    href: "/admit-cards",
+    label: "Admit Cards",
+    icon: IdCard,
+    bg: "bg-indigo-50 group-hover:bg-indigo-100",
+    color: "text-indigo-600",
+    adminOnly: true,
   },
   {
     href: "/students",
