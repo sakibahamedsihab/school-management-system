@@ -228,6 +228,10 @@ async function main() {
       policyName: confirmedPolicy.name,
       adminCreated,
     };
+  }, {
+    // Allow extra time for remote/pooled Neon cold-starts and sequential seed queries
+    maxWait: 15_000,
+    timeout: 60_000,
   });
 
   console.log("Production seed completed (transaction committed):");
