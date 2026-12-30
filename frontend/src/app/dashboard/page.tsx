@@ -11,8 +11,11 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/features/auth/auth-context";
+import { apiRequest } from "@/lib/api";
+import type { AcademicYear, ApiSuccess } from "@/lib/types";
 
 interface Tile {
   href: string;
@@ -81,13 +84,27 @@ const TILES: Tile[] = [
 
 export default function DashboardPage() {
   const { user, isAdmin } = useAuth();
+  const [currentAcademicYear, setCurrentAcademicYear] = useState<AcademicYear | null>(null);
   const visible = TILES.filter((t) => !t.adminOnly || isAdmin);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    apiRequest<ApiSuccess<{ items: AcademicYear[] }>>("/academic-years")
+      .then((response) => setCurrentAcademicYear(response.data.items.find((year) => year.isActive) ?? null))
+      .catch(() => setCurrentAcademicYear(null));
+  }, [isAdmin]);
 
   return (
     <AppShell
       title={user?.teacher?.fullName ?? "Dashboard"}
       icon={<Home className="h-6 w-6 text-blue-600" />}
     >
+      {isAdmin ? (
+        <div className="mb-5 flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-800">
+          <span>Current Academic Year:</span>
+          <span>{currentAcademicYear?.name ?? "Not configured"}</span>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6">
         {visible.map((tile) => {
           const Icon = tile.icon;

@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { activateAcademicYear } from "./academic.service.js";
 import {
   createAcademicYear,
   createClass,
@@ -24,6 +25,11 @@ export const createAcademicYearController: RequestHandler = async (req, res) => 
 
 export const updateAcademicYearController: RequestHandler = async (req, res) => {
   const item = await updateAcademicYear(String(req.params.id), req.body);
+  res.status(200).json({ success: true, data: item });
+};
+
+export const activateAcademicYearController: RequestHandler = async (req, res) => {
+  const item = await activateAcademicYear(req.auth!, String(req.params.id), req.body);
   res.status(200).json({ success: true, data: item });
 };
 

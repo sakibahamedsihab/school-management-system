@@ -4,6 +4,7 @@ import { requireAdmin } from "../../middleware/authorize.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
   createAcademicYearController,
+  activateAcademicYearController,
   createClassController,
   createSubjectController,
   listAcademicYearsController,
@@ -18,6 +19,7 @@ import {
   createClassSchema,
   createSubjectSchema,
   updateAcademicYearSchema,
+  activateAcademicYearSchema,
   updateClassSchema,
   updateSubjectSchema,
 } from "./academic.schema.js";
@@ -32,6 +34,13 @@ academicRouter.post(
   requireAdmin,
   validateBody(createAcademicYearSchema),
   createAcademicYearController
+);
+academicRouter.patch(
+  "/academic-years/:id/activate",
+  requireAuth,
+  requireAdmin,
+  validateBody(activateAcademicYearSchema),
+  activateAcademicYearController
 );
 academicRouter.patch(
   "/academic-years/:id",

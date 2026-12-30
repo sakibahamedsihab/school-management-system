@@ -89,25 +89,33 @@ type SubjectAssignmentDb = Pick<
 >;
 type SubjectAssignmentPrisma = SubjectAssignmentDb & Pick<PrismaClient, "$transaction">;
 
-async function ensureSubjectAssessments(
+const EXAM_SETUP_REQUIRED_MESSAGE =
+  "এই Academic Year-এর জন্য এখনো Exam Setup সম্পন্ন হয়নি, অথবা প্রয়োজনীয় Assessment নেই। Subject Teacher Assign করার আগে Exam Setup সম্পন্ন করুন।";
+
+async function assertExamSetupComplete(
   prisma: Pick<PrismaClient, "exam" | "assessment">,
   subjectId: string,
   academicYearId: string
 ) {
   const exams = await prisma.exam.findMany({
     where: { academicYearId },
-    select: { id: true, maxMarksPerSubject: true },
+    select: { id: true },
   });
-  if (exams.length === 0) return;
+  if (exams.length !== 6) {
+    throw new AppError(409, "EXAM_SETUP_REQUIRED", EXAM_SETUP_REQUIRED_MESSAGE);
+  }
 
-  await prisma.assessment.createMany({
-    data: exams.map((exam) => ({
-      examId: exam.id,
+  const assessments = await prisma.assessment.findMany({
+    where: {
       subjectId,
-      maxMarks: exam.maxMarksPerSubject,
-    })),
-    skipDuplicates: true,
+      examId: { in: exams.map((exam) => exam.id) },
+    },
+    select: { examId: true },
   });
+  const assessmentExamIds = new Set(assessments.map((assessment) => assessment.examId));
+  if (assessmentExamIds.size !== exams.length) {
+    throw new AppError(409, "EXAM_SETUP_REQUIRED", EXAM_SETUP_REQUIRED_MESSAGE);
+  }
 }
 
 export async function upsertSubjectTeacherAssignment(
@@ -141,6 +149,20 @@ export async function upsertSubjectTeacherAssignment(
       );
     }
 
+    const existing = await tx.subjectTeacherAssignment.findUnique({
+      where: {
+        teacherId_subjectId_academicYearId: {
+          teacherId: input.teacherId,
+          subjectId: input.subjectId,
+          academicYearId: input.academicYearId,
+        },
+      },
+      select: { isActive: true },
+    });
+    if (!existing || (input.isActive && !existing.isActive)) {
+      await assertExamSetupComplete(tx, input.subjectId, input.academicYearId);
+    }
+
     const assignment = await tx.subjectTeacherAssignment.upsert({
       where: {
         teacherId_subjectId_academicYearId: {
@@ -158,9 +180,6 @@ export async function upsertSubjectTeacherAssignment(
         academicYear: { select: { id: true, year: true, name: true } },
       },
     });
-    if (input.isActive) {
-      await ensureSubjectAssessments(tx, input.subjectId, input.academicYearId);
-    }
     return assignment;
   });
 }
@@ -183,15 +202,13 @@ export async function updateSubjectTeacherAssignmentStatus(
       if (!existing || !existing.teacher.isActive || existing.teacher.user.status !== "ACTIVE") {
         throw new AppError(404, "TEACHER_NOT_FOUND", "Active teacher not found");
       }
+      await assertExamSetupComplete(tx, existing.subjectId, existing.academicYearId);
     }
 
     const assignment = await tx.subjectTeacherAssignment.update({
       where: { id },
       data: { isActive },
     });
-    if (isActive) {
-      await ensureSubjectAssessments(tx, assignment.subjectId, assignment.academicYearId);
-    }
     return assignment;
   });
 }

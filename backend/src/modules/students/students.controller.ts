@@ -1,15 +1,18 @@
 import type { RequestHandler } from "express";
+import { AppError } from "../../lib/errors.js";
 import { parsePagination } from "../../lib/pagination.js";
 import {
   createEnrollment,
   createStudent,
   deleteStudentWithPasswordVerification,
   getStudentById,
+  getPromotionPreview,
   listEnrollments,
   listStudents,
   promoteStudent,
   updateStudent,
 } from "./students.service.js";
+import { promotionPreviewQuerySchema } from "./students.schema.js";
 
 export const listStudentsController: RequestHandler = async (req, res) => {
   const params = parsePagination(req.query as Record<string, unknown>);
@@ -64,6 +67,18 @@ export const listEnrollmentsController: RequestHandler = async (req, res) => {
   });
 
   res.status(200).json({ success: true, data: { items } });
+};
+
+export const promotionPreviewController: RequestHandler = async (req, res) => {
+  const parsed = promotionPreviewQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    throw new AppError(400, "VALIDATION_ERROR", "fromAcademicYearId and toAcademicYearId are required");
+  }
+  const data = await getPromotionPreview(
+    parsed.data.fromAcademicYearId,
+    parsed.data.toAcademicYearId
+  );
+  res.status(200).json({ success: true, data });
 };
 
 export const createEnrollmentController: RequestHandler = async (req, res) => {

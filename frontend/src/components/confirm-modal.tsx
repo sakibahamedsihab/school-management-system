@@ -10,6 +10,8 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   variant?: "danger" | "warning" | "primary";
   loading?: boolean;
+  confirmDisabled?: boolean;
+  children?: React.ReactNode;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }
@@ -22,6 +24,8 @@ export function ConfirmModal({
   cancelLabel = "Cancel",
   variant = "primary",
   loading = false,
+  confirmDisabled = false,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -61,7 +65,7 @@ export function ConfirmModal({
           </div>
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || confirmDisabled}
             onClick={onCancel}
             aria-label="Close"
             className="rounded-xl p-1 text-slate-400 hover:bg-slate-100"
@@ -73,6 +77,8 @@ export function ConfirmModal({
         {description ? (
           <p className="mt-3 text-sm text-slate-600">{description}</p>
         ) : null}
+
+        {children ? <div className="mt-4">{children}</div> : null}
 
         <div className="mt-6 grid grid-cols-2 gap-2.5">
           <button

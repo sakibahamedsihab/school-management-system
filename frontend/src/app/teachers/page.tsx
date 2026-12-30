@@ -2,9 +2,10 @@
 
 import { CheckCircle2, Plus, UserCheck, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmModal } from "@/components/confirm-modal";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import type { AcademicYear, ApiSuccess, SchoolClass, Subject, TeacherItem, TeacherSubjectAssignment } from "@/lib/types";
 
 export default function TeachersPage() {
@@ -43,6 +44,7 @@ export default function TeachersPage() {
 
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -104,6 +106,7 @@ export default function TeachersPage() {
     setSavingSubjects(true);
     setMessage(null);
     setError(null);
+    setErrorCode(null);
     try {
       const current = subjectAssignments.filter(
         (a) => a.teacher.id === subjectTeacher.id && a.academicYear.id === subjectYearId && a.schoolClass.id === subjectClassId
@@ -126,6 +129,7 @@ export default function TeachersPage() {
       setSubjectTeacher(null);
       await loadData();
     } catch (err) {
+      setErrorCode(err instanceof ApiError ? err.code : null);
       setError(err instanceof Error ? err.message : "Could not update subject assignments");
     } finally {
       setSavingSubjects(false);
@@ -270,6 +274,11 @@ export default function TeachersPage() {
       {error ? (
         <div className="mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
           {error}
+          {errorCode === "EXAM_SETUP_REQUIRED" ? (
+            <Link href="/academic" className="ml-2 inline-flex font-bold underline underline-offset-2">
+              Academic Year Exam Setup-এ যান
+            </Link>
+          ) : null}
         </div>
       ) : null}
 

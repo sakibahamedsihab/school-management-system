@@ -23,12 +23,13 @@ function makePrisma(options: {
   teacher?: { isActive: boolean; user: { status: "ACTIVE" | "INACTIVE" | "SUSPENDED" } } | null;
   subjectClassId?: string;
   exams?: { id: string; maxMarksPerSubject: number }[];
-  failAssessmentCreation?: boolean;
+  assessmentExamIds?: string[];
+  existingAssignmentActive?: boolean;
 } = {}) {
   const calls: { upsert?: unknown; update?: unknown; assessments?: unknown; deleteCalled: boolean } = {
     deleteCalled: false,
   };
-  let assignmentActive = false;
+  let assignmentActive = options.existingAssignmentActive ?? false;
   const prisma = {
     teacher: {
       findUnique: async () => options.teacher === undefined
@@ -44,7 +45,11 @@ function makePrisma(options: {
       },
     },
     subjectTeacherAssignment: {
-      findUnique: async () => {
+      findUnique: async (args: unknown) => {
+        const where = (args as { where: Record<string, unknown> }).where;
+        if (!('id' in where)) {
+          return options.existingAssignmentActive === undefined ? null : { isActive: options.existingAssignmentActive };
+        }
         const teacher = options.teacher === undefined
           ? { isActive: true, user: { status: "ACTIVE" as const } }
           : options.teacher;
@@ -70,14 +75,11 @@ function makePrisma(options: {
       },
     },
     exam: {
-      findMany: async () => options.exams ?? [],
+      findMany: async () => options.exams ?? defaultExams,
     },
     assessment: {
-      createMany: async (args: unknown) => {
-        calls.assessments = args;
-        if (options.failAssessmentCreation) throw new Error("assessment insert failed");
-        return { count: 1 };
-      },
+      findMany: async () => (options.assessmentExamIds ?? (options.exams ?? defaultExams).map((exam) => exam.id))
+        .map((examId) => ({ examId })),
     },
     $transaction: async (callback: (tx: ServicePrisma) => Promise<unknown>) => {
       const wasActive = assignmentActive;
@@ -91,6 +93,8 @@ function makePrisma(options: {
   } as unknown as ServicePrisma;
   return { prisma, calls, isAssignmentActive: () => assignmentActive };
 }
+
+const defaultExams = Array.from({ length: 6 }, (_, index) => ({ id: `exam-${index + 1}`, maxMarksPerSubject: 25 }));
 
 describe("subject teacher assignment service", () => {
   it("allows an active teacher with an active user", async () => {
@@ -196,13 +200,19 @@ describe("subject teacher assignment service", () => {
     });
   });
 
-  it("creates missing assessments for existing exams when assigning a subject", async () => {
-    const { prisma, calls } = makePrisma({ exams: [{ id: "exam-1", maxMarksPerSubject: 25 }] });
+  it("rejects assignment when exam setup or subject assessments are missing", async () => {
+    const { prisma, calls } = makePrisma({ exams: defaultExams, assessmentExamIds: ["exam-1"] });
+    await assert.rejects(
+      () => upsertSubjectTeacherAssignment(input, prisma),
+      (error: unknown) => error instanceof AppError && error.code === "EXAM_SETUP_REQUIRED"
+    );
+    assert.equal(calls.upsert, undefined);
+  });
+
+  it("allows assignment when the complete exam setup exists", async () => {
+    const { prisma, calls } = makePrisma({ exams: defaultExams });
     await upsertSubjectTeacherAssignment(input, prisma);
-    assert.deepEqual(calls.assessments, {
-      data: [{ examId: "exam-1", subjectId: input.subjectId, maxMarks: 25 }],
-      skipDuplicates: true,
-    });
+    assert.ok(calls.upsert);
   });
 
   it("deactivates an assignment by updating it without deleting the record", async () => {
@@ -213,16 +223,22 @@ describe("subject teacher assignment service", () => {
       data: { isActive: false },
     });
     assert.equal(calls.deleteCalled, false);
-    assert.equal(calls.assessments, undefined);
   });
 
-  it("ensures assessments when an assignment is reactivated", async () => {
-    const { prisma, calls } = makePrisma({ exams: [{ id: "exam-1", maxMarksPerSubject: 25 }] });
+  it("rejects reactivation while exam setup is incomplete and leaves it inactive", async () => {
+    const { prisma, calls, isAssignmentActive } = makePrisma({ exams: [], existingAssignmentActive: false });
+    await assert.rejects(
+      () => updateSubjectTeacherAssignmentStatus("assignment-1", true, prisma),
+      (error: unknown) => error instanceof AppError && error.code === "EXAM_SETUP_REQUIRED"
+    );
+    assert.equal(calls.update, undefined);
+    assert.equal(isAssignmentActive(), false);
+  });
+
+  it("reactivates when all required assessments exist", async () => {
+    const { prisma, calls } = makePrisma({ exams: defaultExams });
     await updateSubjectTeacherAssignmentStatus("assignment-1", true, prisma);
-    assert.deepEqual(calls.assessments, {
-      data: [{ examId: "exam-1", subjectId: input.subjectId, maxMarks: 25 }],
-      skipDuplicates: true,
-    });
+    assert.equal((calls.update as { data: { isActive: boolean } }).data.isActive, true);
   });
 
   for (const teacher of [
@@ -242,7 +258,7 @@ describe("subject teacher assignment service", () => {
   }
 
   it("reactivates an active teacher's assignment without creating a duplicate", async () => {
-    const { prisma, calls } = makePrisma({ exams: [{ id: "exam-1", maxMarksPerSubject: 25 }] });
+    const { prisma, calls } = makePrisma({ exams: defaultExams });
     await updateSubjectTeacherAssignmentStatus("assignment-1", true, prisma);
     assert.equal(calls.upsert, undefined);
     assert.deepEqual(calls.update, {
@@ -251,23 +267,6 @@ describe("subject teacher assignment service", () => {
     });
   });
 
-  it("rolls assignment changes back when assessment creation fails", async () => {
-    const { prisma, isAssignmentActive } = makePrisma({
-      exams: [{ id: "exam-1", maxMarksPerSubject: 25 }],
-      failAssessmentCreation: true,
-    });
-    await assert.rejects(() => upsertSubjectTeacherAssignment(input, prisma));
-    assert.equal(isAssignmentActive(), false);
-  });
-
-  it("keeps a failed reactivation inactive when assessment creation fails", async () => {
-    const { prisma, isAssignmentActive } = makePrisma({
-      exams: [{ id: "exam-1", maxMarksPerSubject: 25 }],
-      failAssessmentCreation: true,
-    });
-    await assert.rejects(() => updateSubjectTeacherAssignmentStatus("assignment-1", true, prisma));
-    assert.equal(isAssignmentActive(), false);
-  });
 });
 
 describe("subject assignment mutation authorization", () => {
