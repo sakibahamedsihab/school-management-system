@@ -20,8 +20,12 @@ const ANNUAL_EXAM_DEFINITIONS: {
   { type: "YEARLY", name: "Yearly", displayOrder: 6, maxMarksPerSubject: 100 },
 ];
 
-export async function initializeAnnualExams(input: InitializeExamsInput) {
-  const prisma = getPrisma();
+type ExamSetupPrisma = Pick<PrismaClient, "academicYear" | "subject" | "exam" | "assessment" | "$transaction">;
+
+export async function initializeAnnualExams(
+  input: InitializeExamsInput,
+  prisma: ExamSetupPrisma = getPrisma()
+) {
 
   const academicYear = await prisma.academicYear.findUnique({
     where: { id: input.academicYearId },
@@ -51,11 +55,8 @@ export async function initializeAnnualExams(input: InitializeExamsInput) {
             type: def.type,
           },
         },
-        update: {
-          name: def.name,
-          displayOrder: def.displayOrder,
-          maxMarksPerSubject: def.maxMarksPerSubject,
-        },
+        // Re-running setup must preserve any existing exam configuration.
+        update: {},
         create: {
           academicYearId: input.academicYearId,
           type: def.type,
@@ -66,27 +67,21 @@ export async function initializeAnnualExams(input: InitializeExamsInput) {
       });
       exams.push(exam);
 
-      for (const subject of subjects) {
-        const existing = await tx.assessment.findUnique({
-          where: {
-            examId_subjectId: {
-              examId: exam.id,
-              subjectId: subject.id,
-            },
-          },
-          select: { id: true },
-        });
-        if (!existing) {
-          await tx.assessment.create({
-            data: {
-              examId: exam.id,
-              subjectId: subject.id,
-              maxMarks: def.maxMarksPerSubject,
-            },
-          });
-          assessmentsCreated += 1;
-        }
-      }
+    }
+
+    const missingAssessmentRows = exams.flatMap((exam) =>
+      subjects.map((subject) => ({
+        examId: exam.id,
+        subjectId: subject.id,
+        maxMarks: exam.maxMarksPerSubject,
+      }))
+    );
+    if (missingAssessmentRows.length > 0) {
+      const result = await tx.assessment.createMany({
+        data: missingAssessmentRows,
+        skipDuplicates: true,
+      });
+      assessmentsCreated = result.count;
     }
 
     return {

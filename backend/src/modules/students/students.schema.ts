@@ -35,9 +35,29 @@ export const createEnrollmentSchema = z.object({
 
 export const promoteStudentSchema = z.object({
   fromEnrollmentId: z.string().min(1),
-  toSchoolClassId: z.string().min(1),
+  toSchoolClassId: z.string().min(1).optional(),
   toAcademicYearId: z.string().min(1),
   newRollNumber: z.coerce.number().int().positive().optional(),
+  action: z.enum(["PROMOTE", "RETAIN", "GRADUATE"]).optional(),
+}).superRefine((input, context) => {
+  if (input.action === "GRADUATE" && input.toSchoolClassId) {
+    context.addIssue({
+      code: "custom",
+      path: ["toSchoolClassId"],
+      message: "Graduation does not create a target class enrollment",
+    });
+  } else if (input.action !== "GRADUATE" && !input.toSchoolClassId) {
+    context.addIssue({
+      code: "custom",
+      path: ["toSchoolClassId"],
+      message: "A target class is required for promotion or retention",
+    });
+  }
+});
+
+export const promotionPreviewQuerySchema = z.object({
+  fromAcademicYearId: z.string().min(1),
+  toAcademicYearId: z.string().min(1),
 });
 
 export const deleteStudentSchema = z.object({
@@ -48,4 +68,5 @@ export type CreateStudentInput = z.infer<typeof createStudentSchema>;
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 export type CreateEnrollmentInput = z.infer<typeof createEnrollmentSchema>;
 export type PromoteStudentInput = z.infer<typeof promoteStudentSchema>;
+export type PromotionPreviewQuery = z.infer<typeof promotionPreviewQuerySchema>;
 export type DeleteStudentInput = z.infer<typeof deleteStudentSchema>;

@@ -11,6 +11,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  ArrowUpRight,
   Search,
   Trash2,
   Users,
@@ -18,8 +19,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { useAuth } from "@/features/auth/auth-context";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import type {
   AcademicYear,
   ApiSuccess,
@@ -29,6 +31,31 @@ import type {
 } from "@/lib/types";
 
 type TabMode = "all" | "class-wise";
+type PromotionAction = "PROMOTE" | "RETAIN" | "GRADUATE";
+
+interface PromotionPreviewItem {
+  sourceEnrollment: {
+    id: string;
+    studentId: string;
+    schoolClassId: string;
+    rollNumber: number | null;
+    student: { id: string; studentCode: string; fullName: string };
+    schoolClass: { id: string; name: string; code: string };
+  };
+  action: PromotionAction;
+  targetClass: { id: string; name: string; code: string } | null;
+  suggestedTargetClass?: { id: string; name: string; code: string } | null;
+  canProcess: boolean;
+  errorCode: string | null;
+  requestStatus?: "PENDING" | "SUCCESS" | "FAILED";
+  requestMessage?: string;
+}
+
+interface PromotionPreviewResponse {
+  sourceAcademicYear: AcademicYear;
+  targetAcademicYear: AcademicYear;
+  items: PromotionPreviewItem[];
+}
 
 const PAGE_SIZE = 20;
 
@@ -95,6 +122,14 @@ export default function StudentsPage() {
   // Feedback
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [promotionOpen, setPromotionOpen] = useState(false);
+  const [promotionFromYearId, setPromotionFromYearId] = useState("");
+  const [promotionToYearId, setPromotionToYearId] = useState("");
+  const [promotionPreview, setPromotionPreview] = useState<PromotionPreviewResponse | null>(null);
+  const [promotionLoading, setPromotionLoading] = useState(false);
+  const [promotionError, setPromotionError] = useState<string | null>(null);
+  const [promotionSubmitting, setPromotionSubmitting] = useState(false);
+  const [confirmPromotion, setConfirmPromotion] = useState(false);
 
   // Load classes and academic years once on mount
   useEffect(() => {
@@ -105,16 +140,135 @@ export default function StudentsPage() {
       .then(([cRes, yRes]) => {
         setClasses(cRes.data.items);
         setYears(yRes.data.items);
-        const activeYear = yRes.data.items.find((y) => y.isActive) ?? yRes.data.items[0];
+        const activeYear = yRes.data.items.find((y) => y.isActive);
+        const promotionSourceYear = activeYear ?? yRes.data.items[0];
         if (activeYear) {
           setActiveYearId(activeYear.id);
           setFilterYearId(activeYear.id);
+        }
+        if (promotionSourceYear) {
+          setPromotionFromYearId(promotionSourceYear.id);
+          const nextYear = yRes.data.items.find((year) => year.year === promotionSourceYear.year + 1);
+          setPromotionToYearId(nextYear?.id ?? "");
         }
       })
       .catch((err) => {
         setSetupError(err instanceof Error ? err.message : "Could not load classes");
       });
   }, []);
+
+  const selectedPromotionSource = years.find((year) => year.id === promotionFromYearId);
+  const selectedPromotionTarget = years.find((year) => year.id === promotionToYearId);
+  const promotionYearValid = Boolean(
+    selectedPromotionSource && selectedPromotionTarget &&
+    selectedPromotionTarget.year === selectedPromotionSource.year + 1
+  );
+
+  function promotionErrorMessage(error: unknown): string {
+    const code = error instanceof ApiError ? error.code : "";
+    const messages: Record<string, string> = {
+      INVALID_ACADEMIC_YEAR: "Target Academic Year অবশ্যই Source Year-এর পরের বছর হতে হবে।",
+      ACADEMIC_YEAR_NOT_FOUND: "নির্বাচিত Academic Year পাওয়া যায়নি। আবার নির্বাচন করে Preview দেখুন।",
+      INVALID_CLASS_PROGRESSION: "নির্বাচিত Class progression বৈধ নয়। Preview আবার লোড করুন।",
+      CLASS_PROGRESSION_UNAVAILABLE: "পরবর্তী Class mapping পাওয়া যায়নি; এই শিক্ষার্থীকে Promote করা যাবে না।",
+      TARGET_ALREADY_ENROLLED: "শিক্ষার্থী Target Academic Year-এ আগে থেকেই enrolled।",
+      ENROLLMENT_ALREADY_PROCESSED: "এই Enrollment অন্য request-এ ইতিমধ্যে process হয়েছে। তালিকা refresh করে দেখুন।",
+      ENROLLMENT_NOT_FOUND: "Source Enrollment পাওয়া যায়নি। Preview আবার লোড করুন।",
+      ENROLLMENT_NOT_ACTIVE: "শিক্ষার্থীর Source Enrollment আর Active নেই।",
+      GRADUATION_REQUIRED: "Class 10 শিক্ষার্থীর জন্য Graduate action নির্বাচন করুন।",
+      GRADUATION_NOT_ALLOWED: "শুধু Class 10 শিক্ষার্থীকে Graduate করা যায়।",
+      TARGET_CLASS_NOT_FOUND: "Target Class পাওয়া যায়নি বা active নেই।",
+      TARGET_CLASS_REQUIRED: "Promotion বা Retention-এর জন্য Target Class নির্বাচন প্রয়োজন।",
+      ALREADY_ENROLLED: "শিক্ষার্থী ওই Academic Year-এ আগে থেকেই enrolled।",
+      ROLL_NUMBER_ALREADY_USED: "Target Class-এ এই roll number আগে থেকেই ব্যবহৃত।",
+    };
+    return messages[code] ?? (error instanceof Error ? error.message : "Request ব্যর্থ হয়েছে। আবার চেষ্টা করুন।");
+  }
+
+  async function loadPromotionPreview() {
+    if (!promotionYearValid) {
+      setPromotionError("Target Academic Year অবশ্যই Source Year-এর ঠিক পরের বছর হতে হবে।");
+      setPromotionPreview(null);
+      return;
+    }
+    setPromotionLoading(true);
+    setPromotionError(null);
+    setPromotionPreview(null);
+    try {
+      const query = new URLSearchParams({
+        fromAcademicYearId: promotionFromYearId,
+        toAcademicYearId: promotionToYearId,
+      });
+      const response = await apiRequest<ApiSuccess<PromotionPreviewResponse>>(
+        `/enrollments/promotion-preview?${query.toString()}`
+      );
+      setPromotionPreview({
+        ...response.data,
+        items: response.data.items.map((item) => ({
+          ...item,
+          suggestedTargetClass: item.targetClass,
+          requestStatus: "PENDING",
+        })),
+      });
+    } catch (err) {
+      setPromotionError(promotionErrorMessage(err));
+    } finally {
+      setPromotionLoading(false);
+    }
+  }
+
+  function changePromotionAction(enrollmentId: string, action: PromotionAction) {
+    if (!promotionPreview) return;
+    setPromotionPreview({
+      ...promotionPreview,
+      items: promotionPreview.items.map((item) => {
+        if (item.sourceEnrollment.id !== enrollmentId || !item.canProcess) return item;
+        if (item.sourceEnrollment.schoolClass.code === "CLASS_10" && action !== "GRADUATE") return item;
+        const nextClass = action === "PROMOTE"
+          ? item.suggestedTargetClass ?? null
+          : action === "RETAIN"
+            ? item.sourceEnrollment.schoolClass
+            : null;
+        return { ...item, action, targetClass: nextClass, requestStatus: "PENDING", requestMessage: undefined };
+      }),
+    });
+  }
+
+  async function submitPromotionRequests() {
+    if (!promotionPreview || promotionSubmitting) return;
+    setConfirmPromotion(false);
+    setPromotionSubmitting(true);
+    const readyItems = promotionPreview.items.filter((item) => item.canProcess && item.requestStatus !== "SUCCESS");
+    await Promise.all(readyItems.map(async (item) => {
+      const action = item.action;
+      try {
+        const body = {
+          fromEnrollmentId: item.sourceEnrollment.id,
+          toAcademicYearId: promotionPreview.targetAcademicYear.id,
+          action,
+          ...(action === "GRADUATE" ? {} : { toSchoolClassId: item.targetClass?.id }),
+        };
+        await apiRequest("/enrollments/promote", { method: "POST", body: JSON.stringify(body) });
+        setPromotionPreview((current) => current ? {
+          ...current,
+          items: current.items.map((row) => row.sourceEnrollment.id === item.sourceEnrollment.id
+            ? { ...row, requestStatus: "SUCCESS", requestMessage: action === "GRADUATE" ? "শিক্ষার্থী Graduate হয়েছে।" : "নতুন বছরের Enrollment তৈরি হয়েছে।" }
+            : row),
+        } : current);
+      } catch (err) {
+        setPromotionPreview((current) => current ? {
+          ...current,
+          items: current.items.map((row) => row.sourceEnrollment.id === item.sourceEnrollment.id
+            ? { ...row, requestStatus: "FAILED", requestMessage: promotionErrorMessage(err) }
+            : row),
+        } : current);
+      }
+    }));
+
+    if (tab === "all") await loadAllStudents();
+    else if (filterClassId) await loadClassStudents();
+    setPromotionSubmitting(false);
+  }
 
   const loadAllStudents = useCallback(async () => {
     setLoadingAll(true);
@@ -204,7 +358,7 @@ export default function StudentsPage() {
 
     setSubmitting(true);
     try {
-      await apiRequest("/students", {
+      const created = await apiRequest<ApiSuccess<StudentItem>>("/students", {
         method: "POST",
         body: JSON.stringify({
           studentCode: trimmedCode,
@@ -213,11 +367,17 @@ export default function StudentsPage() {
           academicYearId: activeYearId || undefined,
         }),
       });
+      const admittedYear = created.data.enrollments.find((enrollment) => enrollment.status === "ACTIVE")?.academicYear;
+      if (admittedYear) {
+        setActiveYearId(admittedYear.id);
+        setFilterYearId(admittedYear.id);
+        setYears((current) => current.map((year) => ({ ...year, isActive: year.id === admittedYear.id })));
+      }
       const addedClassName = classes.find((c) => c.id === formClassId)?.name ?? "selected class";
       setStudentCode("");
       setFullName("");
       setFormClassId("");
-      setMessage(`Student "${trimmedName}" added to ${addedClassName}!`);
+      setMessage(`Student "${trimmedName}" added to ${addedClassName} for ${admittedYear?.name ?? "Current Academic Year"}.`);
       if (tab === "all") {
         setAllPage(1);
         await loadAllStudents();
@@ -447,6 +607,149 @@ export default function StudentsPage() {
         </div>
       ) : null}
 
+      {isAdmin ? (
+        <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">Student Promotion</h2>
+              <p className="mt-1 text-xs font-medium text-slate-500">Preview করুন, প্রতিটি শিক্ষার্থীর সিদ্ধান্ত যাচাই করুন, তারপর নিশ্চিত করুন।</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPromotionOpen((open) => !open);
+                setPromotionError(null);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-700"
+            >
+              <ArrowUpRight className="h-4 w-4" />
+              {promotionOpen ? "Close Promotion" : "Open Promotion"}
+            </button>
+          </div>
+
+          {promotionOpen ? (
+            <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[180px] flex-1 sm:max-w-xs">
+                  <label htmlFor="promotion-source-year" className="mb-1 block text-xs font-bold text-slate-600">Source Academic Year</label>
+                  <select
+                    id="promotion-source-year"
+                    value={promotionFromYearId}
+                    onChange={(event) => {
+                      const nextSourceId = event.target.value;
+                      const nextSource = years.find((year) => year.id === nextSourceId);
+                      setPromotionFromYearId(nextSourceId);
+                      setPromotionToYearId(years.find((year) => year.year === (nextSource?.year ?? 0) + 1)?.id ?? "");
+                      setPromotionPreview(null);
+                      setPromotionError(null);
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-800"
+                  >
+                    <option value="">Select source year</option>
+                    {years.map((year) => <option key={year.id} value={year.id}>{year.name}</option>)}
+                  </select>
+                </div>
+                <div className="min-w-[180px] flex-1 sm:max-w-xs">
+                  <label htmlFor="promotion-target-year" className="mb-1 block text-xs font-bold text-slate-600">Target Academic Year</label>
+                  <select
+                    id="promotion-target-year"
+                    value={promotionToYearId}
+                    onChange={(event) => {
+                      setPromotionToYearId(event.target.value);
+                      setPromotionPreview(null);
+                      setPromotionError(null);
+                    }}
+                    disabled={!selectedPromotionSource}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-800 disabled:opacity-60"
+                  >
+                    <option value="">Select next year</option>
+                    {years.filter((year) => year.year === (selectedPromotionSource?.year ?? -2) + 1)
+                      .map((year) => <option key={year.id} value={year.id}>{year.name}</option>)}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  disabled={!promotionYearValid || promotionLoading || promotionSubmitting}
+                  onClick={() => void loadPromotionPreview()}
+                  className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-50"
+                >
+                  {promotionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                  {promotionLoading ? "Loading Preview..." : "Preview Promotion"}
+                </button>
+              </div>
+
+              {!promotionToYearId && selectedPromotionSource ? (
+                <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{selectedPromotionSource.year + 1} Academic Year তালিকায় নেই। আগে Academic Year Management থেকে বছরটি তৈরি করুন।</p>
+              ) : null}
+              {promotionError ? (
+                <div role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />{promotionError}
+                </div>
+              ) : null}
+              {promotionLoading ? (
+                <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-5 text-sm font-semibold text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Promotion preview লোড হচ্ছে...</div>
+              ) : null}
+              {promotionPreview && promotionPreview.items.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm font-semibold text-slate-500">এই Source Academic Year-এ Active Enrollment পাওয়া যায়নি।</div>
+              ) : null}
+              {promotionPreview && promotionPreview.items.length > 0 ? (
+                <div className="overflow-hidden rounded-xl border border-slate-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-3 py-2.5">
+                    <span className="text-xs font-bold text-slate-700">{promotionPreview.items.length} জন শিক্ষার্থী • {promotionPreview.sourceAcademicYear.name} → {promotionPreview.targetAcademicYear.name}</span>
+                    <button
+                      type="button"
+                      disabled={promotionSubmitting || !promotionPreview.items.some((item) => item.canProcess && item.requestStatus !== "SUCCESS")}
+                      onClick={() => setConfirmPromotion(true)}
+                      className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-extrabold text-white hover:bg-violet-700 disabled:opacity-50"
+                    >
+                      Confirm Eligible Students
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[850px] text-left text-sm">
+                      <thead><tr className="border-b border-slate-200 bg-white text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        <th className="px-3 py-2.5">Student</th><th className="px-3 py-2.5">Student Code</th><th className="px-3 py-2.5">Current Class</th><th className="px-3 py-2.5">Proposed Class</th><th className="px-3 py-2.5">Action</th><th className="px-3 py-2.5">Status</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {promotionPreview.items.map((item) => {
+                          const isClassTen = item.sourceEnrollment.schoolClass.code === "CLASS_10";
+                          return (
+                            <tr key={item.sourceEnrollment.id} className="align-top">
+                              <td className="px-3 py-3 font-bold text-slate-900">{item.sourceEnrollment.student.fullName}</td>
+                              <td className="px-3 py-3 font-mono text-xs font-semibold text-slate-600">{item.sourceEnrollment.student.studentCode}</td>
+                              <td className="px-3 py-3 text-slate-700">{item.sourceEnrollment.schoolClass.name}</td>
+                              <td className="px-3 py-3 text-slate-700">{item.action === "GRADUATE" ? "Graduate" : item.targetClass?.name ?? "—"}</td>
+                              <td className="px-3 py-3">
+                                <select
+                                  aria-label={`${item.sourceEnrollment.student.fullName} action`}
+                                  value={item.action}
+                                  disabled={!item.canProcess || item.requestStatus === "SUCCESS" || promotionSubmitting || isClassTen}
+                                  onChange={(event) => changePromotionAction(item.sourceEnrollment.id, event.target.value as PromotionAction)}
+                                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-bold text-slate-700 disabled:opacity-60"
+                                >
+                                  {isClassTen ? <option value="GRADUATE">GRADUATE</option> : <><option value="PROMOTE">PROMOTE</option><option value="RETAIN">RETAIN</option></>}
+                                </select>
+                              </td>
+                              <td className="max-w-[260px] px-3 py-3 text-xs font-semibold">
+                                {item.requestStatus === "SUCCESS" ? <span className="text-emerald-700">✓ {item.requestMessage}</span> : null}
+                                {item.requestStatus === "FAILED" ? <span className="text-red-700">{item.requestMessage}</span> : null}
+                                {item.requestStatus !== "SUCCESS" && item.requestStatus !== "FAILED" && !item.canProcess ? <span className="text-amber-700">{item.errorCode === "TARGET_ALREADY_ENROLLED" ? "সতর্কতা: Target year-এ আগে থেকেই enrolled" : "সতর্কতা: পরবর্তী Class mapping পাওয়া যায়নি"}</span> : null}
+                                {item.requestStatus === "PENDING" && item.canProcess ? <span className="text-slate-500">Ready</span> : null}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {promotionSubmitting ? <p className="border-t border-slate-100 px-3 py-2 text-xs font-semibold text-slate-500">প্রতিটি শিক্ষার্থীর request আলাদাভাবে process হচ্ছে। এই পেজ খোলা রাখুন।</p> : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {tab === "all" ? (
         <>
           {/* Add Student Form (Student ID + Name + Mandatory Class) */}
@@ -455,6 +758,9 @@ export default function StudentsPage() {
             noValidate
             className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_1fr_auto]"
           >
+            <div className="rounded-xl bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800 sm:col-span-2 lg:col-span-4">
+              Current Academic Year: {years.find((year) => year.id === activeYearId)?.name ?? "Not configured — activate a year in Academic Management"}
+            </div>
             <div>
               <label htmlFor="studentCode" className="mb-1 block text-xs font-bold text-slate-600">
                 Student ID *
@@ -1147,6 +1453,15 @@ export default function StudentsPage() {
           </form>
         </div>
       ) : null}
+      <ConfirmModal
+        open={confirmPromotion}
+        title="শিক্ষার্থী Promotion নিশ্চিত করবেন?"
+        description={`${promotionPreview?.items.filter((item) => item.canProcess && item.requestStatus !== "SUCCESS").length ?? 0} জন শিক্ষার্থীর জন্য আলাদা আলাদা request পাঠানো হবে। সফল request rollback হবে না; ব্যর্থ শিক্ষার্থীদের status আলাদাভাবে দেখানো হবে।`}
+        confirmLabel="Confirm Promotion"
+        loading={promotionSubmitting}
+        onConfirm={submitPromotionRequests}
+        onCancel={() => setConfirmPromotion(false)}
+      />
     </AppShell>
   );
 }

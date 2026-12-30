@@ -2,6 +2,7 @@ import { AppError } from "../../lib/errors.js";
 import { buildPaginatedResult, type PaginationParams } from "../../lib/pagination.js";
 import { verifyPassword } from "../../lib/password.js";
 import { getPrisma } from "../../lib/prisma.js";
+import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import type {
   CreateEnrollmentInput,
@@ -18,6 +19,54 @@ function toDateOrNullOrUndefined(value: string | null | undefined): Date | null 
   if (value === undefined) return undefined;
   if (value === null) return null;
   return new Date(`${value}T00:00:00.000Z`);
+}
+
+type StudentCreationPrisma = Pick<
+  PrismaClient,
+  "student" | "schoolClass" | "academicYear" | "$transaction"
+>;
+type EnrollmentPrisma = Pick<PrismaClient, "enrollment" | "academicYear" | "$transaction">;
+type PromotionPrisma = Pick<
+  PrismaClient,
+  "enrollment" | "academicYear" | "schoolClass" | "$transaction"
+>;
+type PromotionPreviewPrisma = Pick<PrismaClient, "enrollment" | "academicYear" | "schoolClass">;
+
+const CLASS_PROGRESSION_CODES = [
+  "PLAY",
+  "NURSERY",
+  "CLASS_1",
+  "CLASS_2",
+  "CLASS_3",
+  "CLASS_4",
+  "CLASS_5",
+  "CLASS_6",
+  "CLASS_7",
+  "CLASS_8",
+  "CLASS_9",
+  "CLASS_10",
+] as const;
+
+function prismaUniqueTarget(error: unknown): string[] {
+  if (!error || typeof error !== "object" || !("code" in error) || error.code !== "P2002") {
+    return [];
+  }
+  if (!("meta" in error) || !error.meta || typeof error.meta !== "object" || !("target" in error.meta)) {
+    return [];
+  }
+  const target = error.meta.target;
+  if (Array.isArray(target)) return target.map(String);
+  return typeof target === "string" ? [target] : [];
+}
+
+function throwEnrollmentUniqueConflict(error: unknown, fallbackCode: string): never {
+  const target = prismaUniqueTarget(error);
+  if (target.length === 0) throw error;
+
+  if (target.some((field) => field.includes("rollNumber"))) {
+    throw new AppError(409, "ROLL_NUMBER_ALREADY_USED", "This roll number is already used in the target class and academic year");
+  }
+  throw new AppError(409, fallbackCode, "Student already has an enrollment in the target academic year");
 }
 
 export async function listStudents(
@@ -98,8 +147,10 @@ export async function getStudentById(id: string) {
   return student;
 }
 
-export async function createStudent(input: CreateStudentInput) {
-  const prisma = getPrisma();
+export async function createStudent(
+  input: CreateStudentInput,
+  prisma: StudentCreationPrisma = getPrisma()
+) {
   const existing = await prisma.student.findUnique({
     where: { studentCode: input.studentCode },
     select: { id: true },
@@ -120,62 +171,60 @@ export async function createStudent(input: CreateStudentInput) {
     throw new AppError(404, "CLASS_NOT_FOUND", "Selected class was not found");
   }
 
-  const academicYear = input.academicYearId
-    ? await prisma.academicYear.findUnique({
-        where: { id: input.academicYearId },
-        select: { id: true, name: true, year: true },
-      })
-    : await prisma.academicYear.findFirst({
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const academicYear = await tx.academicYear.findFirst({
         where: { isActive: true },
         orderBy: { year: "desc" },
         select: { id: true, name: true, year: true },
       });
+      if (!academicYear) {
+        throw new AppError(400, "NO_ACTIVE_ACADEMIC_YEAR", "কোনো Current Academic Year সক্রিয় নেই। নতুন Student ভর্তি করার আগে Academic Year সক্রিয় করুন।");
+      }
 
-  if (!academicYear) {
-    throw new AppError(
-      400,
-      "NO_ACTIVE_ACADEMIC_YEAR",
-      "No active academic year found. Please select or activate an academic year."
-    );
-  }
+      const student = await tx.student.create({
+        data: {
+          studentCode: input.studentCode,
+          fullName: input.fullName,
+          dateOfBirth: toDateOrUndefined(input.dateOfBirth),
+          gender: input.gender,
+          guardianName: input.guardianName,
+          guardianPhone: input.guardianPhone,
+          address: input.address,
+          admissionDate: toDateOrUndefined(input.admissionDate),
+        },
+      });
 
-  return prisma.$transaction(async (tx) => {
-    const student = await tx.student.create({
-      data: {
-        studentCode: input.studentCode,
-        fullName: input.fullName,
-        dateOfBirth: toDateOrUndefined(input.dateOfBirth),
-        gender: input.gender,
-        guardianName: input.guardianName,
-        guardianPhone: input.guardianPhone,
-        address: input.address,
-        admissionDate: toDateOrUndefined(input.admissionDate),
-      },
-    });
+      await tx.enrollment.create({
+        data: {
+          studentId: student.id,
+          schoolClassId: schoolClass.id,
+          academicYearId: academicYear.id,
+          rollNumber: input.rollNumber,
+          status: "ACTIVE",
+        },
+      });
 
-    await tx.enrollment.create({
-      data: {
-        studentId: student.id,
-        schoolClassId: schoolClass.id,
-        academicYearId: academicYear.id,
-        rollNumber: input.rollNumber,
-        status: "ACTIVE",
-      },
-    });
-
-    return tx.student.findUniqueOrThrow({
-      where: { id: student.id },
-      include: {
-        enrollments: {
-          orderBy: { academicYear: { year: "desc" } },
-          include: {
-            schoolClass: { select: { id: true, name: true, code: true } },
-            academicYear: { select: { id: true, year: true, name: true } },
+      return tx.student.findUniqueOrThrow({
+        where: { id: student.id },
+        include: {
+          enrollments: {
+            orderBy: { academicYear: { year: "desc" } },
+            include: {
+              schoolClass: { select: { id: true, name: true, code: true } },
+              academicYear: { select: { id: true, year: true, name: true } },
+            },
           },
         },
-      },
+      });
     });
-  });
+  } catch (error) {
+    const target = prismaUniqueTarget(error);
+    if (target.some((field) => field.includes("studentCode"))) {
+      throw new AppError(409, "DUPLICATE_STUDENT_CODE", `Student ID "${input.studentCode}" already exists`);
+    }
+    throwEnrollmentUniqueConflict(error, "ALREADY_ENROLLED");
+  }
 }
 
 export async function updateStudent(id: string, input: UpdateStudentInput) {
@@ -337,101 +386,239 @@ export async function listEnrollments(filters: {
   });
 }
 
-export async function createEnrollment(input: CreateEnrollmentInput) {
-  const prisma = getPrisma();
-  const existing = await prisma.enrollment.findUnique({
-    where: {
-      studentId_academicYearId: {
-        studentId: input.studentId,
-        academicYearId: input.academicYearId,
-      },
-    },
-    select: { id: true },
-  });
-  if (existing) {
-    throw new AppError(
-      409,
-      "ALREADY_ENROLLED",
-      "Student is already enrolled in this academic year"
-    );
-  }
+export async function createEnrollment(
+  input: CreateEnrollmentInput,
+  prisma: EnrollmentPrisma = getPrisma()
+) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const academicYear = await tx.academicYear.findFirst({
+        where: { isActive: true },
+        orderBy: { year: "desc" },
+        select: { id: true, year: true, name: true },
+      });
+      if (!academicYear) {
+        throw new AppError(400, "NO_ACTIVE_ACADEMIC_YEAR", "কোনো Current Academic Year সক্রিয় নেই। Enrollment তৈরি করার আগে Academic Year সক্রিয় করুন।");
+      }
 
-  return prisma.enrollment.create({
-    data: input,
-    include: {
-      student: { select: { id: true, studentCode: true, fullName: true } },
-      schoolClass: { select: { id: true, name: true } },
-      academicYear: { select: { id: true, year: true, name: true } },
-    },
-  });
+      const existing = await tx.enrollment.findUnique({
+        where: {
+          studentId_academicYearId: {
+            studentId: input.studentId,
+            academicYearId: academicYear.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new AppError(
+          409,
+          "ALREADY_ENROLLED",
+          "Student is already enrolled in this academic year"
+        );
+      }
+
+      return tx.enrollment.create({
+        data: { ...input, academicYearId: academicYear.id },
+        include: {
+          student: { select: { id: true, studentCode: true, fullName: true } },
+          schoolClass: { select: { id: true, name: true } },
+          academicYear: { select: { id: true, year: true, name: true } },
+        },
+      });
+    });
+  } catch (error) {
+    throwEnrollmentUniqueConflict(error, "ALREADY_ENROLLED");
+  }
 }
 
-export async function promoteStudent(input: PromoteStudentInput) {
-  const prisma = getPrisma();
+export async function getPromotionPreview(
+  fromAcademicYearId: string,
+  toAcademicYearId: string,
+  prisma: PromotionPreviewPrisma = getPrisma()
+) {
+  const years = await prisma.academicYear.findMany({
+    where: { id: { in: [fromAcademicYearId, toAcademicYearId] } },
+    select: { id: true, year: true, name: true },
+  });
+  const sourceYear = years.find((year) => year.id === fromAcademicYearId);
+  const targetYear = years.find((year) => year.id === toAcademicYearId);
+  if (!sourceYear || !targetYear) {
+    throw new AppError(404, "ACADEMIC_YEAR_NOT_FOUND", "Source or target academic year not found");
+  }
+  if (targetYear.year !== sourceYear.year + 1) {
+    throw new AppError(400, "INVALID_ACADEMIC_YEAR", "Target academic year must be the year immediately after the source year");
+  }
 
-  const source = await prisma.enrollment.findUnique({
-    where: { id: input.fromEnrollmentId },
+  const sourceEnrollments = await prisma.enrollment.findMany({
+    where: { academicYearId: sourceYear.id, status: "ACTIVE" },
     include: {
-      academicYear: true,
+      student: { select: { id: true, studentCode: true, fullName: true } },
+      schoolClass: { select: { id: true, name: true, code: true } },
     },
+    orderBy: [{ schoolClass: { displayOrder: "asc" } }, { rollNumber: "asc" }, { student: { fullName: "asc" } }],
   });
+  const studentIds = sourceEnrollments.map((enrollment) => enrollment.studentId);
+  const [targetEnrollments, activeClasses] = await Promise.all([
+    prisma.enrollment.findMany({
+      where: { academicYearId: targetYear.id, studentId: { in: studentIds } },
+      select: { studentId: true },
+    }),
+    prisma.schoolClass.findMany({
+      where: { code: { in: [...CLASS_PROGRESSION_CODES] }, isActive: true },
+      select: { id: true, name: true, code: true },
+    }),
+  ]);
+  const alreadyEnrolled = new Set(targetEnrollments.map((enrollment) => enrollment.studentId));
+  const classesByCode = new Map(activeClasses.map((schoolClass) => [schoolClass.code, schoolClass]));
 
-  if (!source) {
-    throw new AppError(404, "ENROLLMENT_NOT_FOUND", "Source enrollment not found");
-  }
-  if (source.status !== "ACTIVE") {
-    throw new AppError(
-      400,
-      "ENROLLMENT_NOT_ACTIVE",
-      "Only an active enrollment can be promoted"
-    );
-  }
-  if (source.academicYearId === input.toAcademicYearId) {
-    throw new AppError(
-      400,
-      "SAME_ACADEMIC_YEAR",
-      "Target academic year must be different from the source academic year"
-    );
-  }
+  return {
+    sourceAcademicYear: sourceYear,
+    targetAcademicYear: targetYear,
+    items: sourceEnrollments.map((enrollment) => {
+      if (alreadyEnrolled.has(enrollment.studentId)) {
+        return {
+          sourceEnrollment: enrollment,
+          action: "PROMOTE" as const,
+          targetClass: null,
+          canProcess: false,
+          errorCode: "TARGET_ALREADY_ENROLLED" as const,
+        };
+      }
+      if (enrollment.schoolClass.code === "CLASS_10") {
+        return {
+          sourceEnrollment: enrollment,
+          action: "GRADUATE" as const,
+          targetClass: null,
+          canProcess: true,
+          errorCode: null,
+        };
+      }
+      const sourceIndex = CLASS_PROGRESSION_CODES.indexOf(
+        enrollment.schoolClass.code as (typeof CLASS_PROGRESSION_CODES)[number]
+      );
+      const expectedCode = sourceIndex >= 0 ? CLASS_PROGRESSION_CODES[sourceIndex + 1] : undefined;
+      const targetClass = expectedCode ? classesByCode.get(expectedCode) ?? null : null;
+      return {
+        sourceEnrollment: enrollment,
+        action: "PROMOTE" as const,
+        targetClass,
+        canProcess: targetClass !== null,
+        errorCode: targetClass ? null : "CLASS_PROGRESSION_UNAVAILABLE" as const,
+      };
+    }),
+  };
+}
 
-  const alreadyEnrolled = await prisma.enrollment.findUnique({
-    where: {
-      studentId_academicYearId: {
-        studentId: source.studentId,
-        academicYearId: input.toAcademicYearId,
-      },
-    },
-    select: { id: true },
-  });
-  if (alreadyEnrolled) {
-    throw new AppError(
-      409,
-      "TARGET_ALREADY_ENROLLED",
-      "Student already has an enrollment record in the target academic year"
-    );
-  }
+export async function promoteStudent(
+  input: PromoteStudentInput,
+  prisma: PromotionPrisma = getPrisma()
+) {
+  const action = input.action ?? "PROMOTE";
 
-  // Transactionally preserve history: mark previous enrollment PROMOTED and create linked new enrollment
-  return prisma.$transaction(async (tx) => {
-    await tx.enrollment.update({
-      where: { id: source.id },
-      data: { status: "PROMOTED" },
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const source = await tx.enrollment.findUnique({
+        where: { id: input.fromEnrollmentId },
+        include: { academicYear: true, schoolClass: true },
+      });
+      if (!source) {
+        throw new AppError(404, "ENROLLMENT_NOT_FOUND", "Source enrollment not found");
+      }
+      if (source.status !== "ACTIVE") {
+        throw new AppError(409, "ENROLLMENT_NOT_ACTIVE", "This enrollment was already processed or is not active");
+      }
+
+      const targetYear = await tx.academicYear.findUnique({
+        where: { id: input.toAcademicYearId },
+        select: { id: true, year: true, name: true },
+      });
+      if (!targetYear) {
+        throw new AppError(404, "ACADEMIC_YEAR_NOT_FOUND", "Target academic year not found");
+      }
+      if (targetYear.year !== source.academicYear.year + 1) {
+        throw new AppError(400, "INVALID_ACADEMIC_YEAR", "Target academic year must be the year immediately after the source year");
+      }
+
+      let targetClassId: string | undefined;
+      if (action === "GRADUATE") {
+        if (source.schoolClass.code !== "CLASS_10") {
+          throw new AppError(400, "GRADUATION_NOT_ALLOWED", "Only a Class 10 enrollment can be graduated");
+        }
+      } else {
+        if (!input.toSchoolClassId) {
+          throw new AppError(400, "TARGET_CLASS_REQUIRED", "Target class is required for promotion or retention");
+        }
+        const targetClass = await tx.schoolClass.findUnique({
+          where: { id: input.toSchoolClassId },
+          select: { id: true, code: true, isActive: true },
+        });
+        if (!targetClass || !targetClass.isActive) {
+          throw new AppError(404, "TARGET_CLASS_NOT_FOUND", "Active target class not found");
+        }
+
+        if (action === "RETAIN") {
+          if (targetClass.id !== source.schoolClassId) {
+            throw new AppError(400, "INVALID_CLASS_PROGRESSION", "Retention must keep the student in the same class");
+          }
+        } else {
+          const sourceIndex = CLASS_PROGRESSION_CODES.indexOf(
+            source.schoolClass.code as (typeof CLASS_PROGRESSION_CODES)[number]
+          );
+          const expectedCode = sourceIndex >= 0 ? CLASS_PROGRESSION_CODES[sourceIndex + 1] : undefined;
+          if (source.schoolClass.code === "CLASS_10") {
+            throw new AppError(400, "GRADUATION_REQUIRED", "Class 10 students must graduate instead of being promoted");
+          }
+          if (!expectedCode || targetClass.code !== expectedCode) {
+            throw new AppError(400, "INVALID_CLASS_PROGRESSION", "Target class must be the next class in the school progression");
+          }
+        }
+        targetClassId = targetClass.id;
+      }
+
+      const existingTargetEnrollment = await tx.enrollment.findUnique({
+        where: {
+          studentId_academicYearId: {
+            studentId: source.studentId,
+            academicYearId: targetYear.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (existingTargetEnrollment) {
+        throw new AppError(409, "TARGET_ALREADY_ENROLLED", "Student already has an enrollment record in the target academic year");
+      }
+
+      const sourceStatus = action === "RETAIN" ? "RETAINED" : action === "GRADUATE" ? "GRADUATED" : "PROMOTED";
+      const updateResult = await tx.enrollment.updateMany({
+        where: { id: source.id, status: "ACTIVE" },
+        data: { status: sourceStatus },
+      });
+      if (updateResult.count !== 1) {
+        throw new AppError(409, "ENROLLMENT_ALREADY_PROCESSED", "This enrollment was processed by another request");
+      }
+
+      if (action === "GRADUATE") {
+        return { graduated: true as const, enrollmentId: source.id, studentId: source.studentId };
+      }
+
+      return tx.enrollment.create({
+        data: {
+          studentId: source.studentId,
+          schoolClassId: targetClassId!,
+          academicYearId: targetYear.id,
+          rollNumber: input.newRollNumber,
+          status: "ACTIVE",
+          promotedFromId: source.id,
+        },
+        include: {
+          student: { select: { id: true, studentCode: true, fullName: true } },
+          schoolClass: { select: { id: true, name: true, code: true } },
+          academicYear: { select: { id: true, year: true, name: true } },
+        },
+      });
     });
-
-    return tx.enrollment.create({
-      data: {
-        studentId: source.studentId,
-        schoolClassId: input.toSchoolClassId,
-        academicYearId: input.toAcademicYearId,
-        rollNumber: input.newRollNumber,
-        status: "ACTIVE",
-        promotedFromId: source.id,
-      },
-      include: {
-        student: { select: { id: true, studentCode: true, fullName: true } },
-        schoolClass: { select: { id: true, name: true } },
-        academicYear: { select: { id: true, year: true, name: true } },
-      },
-    });
-  });
+  } catch (error) {
+    throwEnrollmentUniqueConflict(error, "TARGET_ALREADY_ENROLLED");
+  }
 }

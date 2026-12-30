@@ -1,6 +1,10 @@
 import { AppError } from "../../lib/errors.js";
+import { verifyPassword } from "../../lib/password.js";
 import { getPrisma } from "../../lib/prisma.js";
+import type { PrismaClient } from "../../generated/prisma/client.js";
+import type { AuthContext } from "../../middleware/auth.js";
 import type {
+  ActivateAcademicYearInput,
   CreateAcademicYearInput,
   CreateClassInput,
   CreateSubjectInput,
@@ -8,6 +12,8 @@ import type {
   UpdateClassInput,
   UpdateSubjectInput,
 } from "./academic.schema.js";
+
+type ActivateAcademicYearPrisma = Pick<PrismaClient, "academicYear" | "user" | "$transaction">;
 
 // Academic Years (strictly January–December)
 export async function listAcademicYears() {
@@ -19,6 +25,10 @@ export async function listAcademicYears() {
 
 export async function createAcademicYear(input: CreateAcademicYearInput) {
   const prisma = getPrisma();
+
+  if (input.isActive) {
+    throw new AppError(400, "PASSWORD_CONFIRMATION_REQUIRED", "Current Academic Year পরিবর্তন করতে Admin password confirmation প্রয়োজন।");
+  }
 
   const existing = await prisma.academicYear.findUnique({
     where: { year: input.year },
@@ -32,47 +42,67 @@ export async function createAcademicYear(input: CreateAcademicYearInput) {
   const endDate = new Date(`${input.year}-12-31T00:00:00.000Z`);
   const name = input.name ?? String(input.year);
 
-  return prisma.$transaction(async (tx) => {
-    if (input.isActive) {
-      await tx.academicYear.updateMany({
-        where: { isActive: true },
-        data: { isActive: false },
-      });
-    }
-
-    return tx.academicYear.create({
-      data: {
-        year: input.year,
-        name,
-        startDate,
-        endDate,
-        isActive: input.isActive,
-      },
-    });
+  return prisma.academicYear.create({
+    data: {
+      year: input.year,
+      name,
+      startDate,
+      endDate,
+      isActive: input.isActive,
+    },
   });
 }
 
 export async function updateAcademicYear(id: string, input: UpdateAcademicYearInput) {
   const prisma = getPrisma();
 
+  if (input.isActive !== undefined) {
+    throw new AppError(400, "PASSWORD_CONFIRMATION_REQUIRED", "Current Academic Year পরিবর্তনের জন্য password-confirmed activation ব্যবহার করুন।");
+  }
+
   const existing = await prisma.academicYear.findUnique({ where: { id } });
   if (!existing) {
     throw new AppError(404, "NOT_FOUND", "Academic year not found");
   }
 
-  return prisma.$transaction(async (tx) => {
-    if (input.isActive === true) {
-      await tx.academicYear.updateMany({
-        where: { isActive: true, id: { not: id } },
-        data: { isActive: false },
-      });
-    }
+  return prisma.academicYear.update({ where: { id }, data: input });
+}
 
-    return tx.academicYear.update({
-      where: { id },
-      data: input,
-    });
+export async function activateAcademicYear(
+  auth: AuthContext,
+  id: string,
+  input: ActivateAcademicYearInput,
+  prisma: ActivateAcademicYearPrisma = getPrisma()
+) {
+  if (!auth.roles.includes("ADMIN")) {
+    throw new AppError(403, "FORBIDDEN", "শুধু Admin Current Academic Year পরিবর্তন করতে পারবেন।");
+  }
+
+  const admin = await prisma.user.findUnique({
+    where: { id: auth.userId },
+    select: { id: true, passwordHash: true, status: true },
   });
+  if (!admin || admin.status !== "ACTIVE") {
+    throw new AppError(401, "UNAUTHORIZED", "Admin account পাওয়া যায়নি বা active নয়।");
+  }
+  if (!(await verifyPassword(input.adminPassword, admin.passwordHash))) {
+    throw new AppError(403, "INVALID_ADMIN_PASSWORD", "Admin password সঠিক নয়; Current Academic Year পরিবর্তন করা হয়নি।");
+  }
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const year = await tx.academicYear.findUnique({ where: { id }, select: { id: true, year: true, name: true } });
+      if (!year) throw new AppError(404, "ACADEMIC_YEAR_NOT_FOUND", "নির্বাচিত Academic Year পাওয়া যায়নি।");
+
+      await tx.academicYear.updateMany({ where: { isActive: true }, data: { isActive: false } });
+      return tx.academicYear.update({ where: { id }, data: { isActive: true } });
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2034") {
+      throw new AppError(409, "ACADEMIC_YEAR_SWITCH_CONFLICT", "একই সময়ে আরেকটি Current Academic Year পরিবর্তনের request হয়েছে। আবার চেষ্টা করুন।");
+    }
+    throw error;
+  }
 }
 
 // School Classes (no sections)

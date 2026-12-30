@@ -9,6 +9,7 @@ import {
   getStudentController,
   listEnrollmentsController,
   listStudentsController,
+  promotionPreviewController,
   promoteStudentController,
   updateStudentController,
 } from "./students.controller.js";
@@ -42,6 +43,7 @@ studentsRouter.delete(
 export const enrollmentsRouter = Router();
 enrollmentsRouter.use(requireAuth);
 
+enrollmentsRouter.get("/promotion-preview", requireAdmin, promotionPreviewController);
 enrollmentsRouter.get("/", listEnrollmentsController);
 enrollmentsRouter.post(
   "/",

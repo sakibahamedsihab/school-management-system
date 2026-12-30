@@ -12,6 +12,10 @@ export const updateAcademicYearSchema = z.object({
   isClosed: z.boolean().optional(),
 });
 
+export const activateAcademicYearSchema = z.object({
+  adminPassword: z.string().min(1, "Admin password is required"),
+});
+
 export const createClassSchema = z.object({
   name: z.string().trim().min(1).max(60),
   code: z
@@ -47,6 +51,7 @@ export const updateSubjectSchema = z.object({
 
 export type CreateAcademicYearInput = z.infer<typeof createAcademicYearSchema>;
 export type UpdateAcademicYearInput = z.infer<typeof updateAcademicYearSchema>;
+export type ActivateAcademicYearInput = z.infer<typeof activateAcademicYearSchema>;
 export type CreateClassInput = z.infer<typeof createClassSchema>;
 export type UpdateClassInput = z.infer<typeof updateClassSchema>;
 export type CreateSubjectInput = z.infer<typeof createSubjectSchema>;
