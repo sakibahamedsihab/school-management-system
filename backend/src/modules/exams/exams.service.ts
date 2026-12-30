@@ -1,5 +1,6 @@
 import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
+import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { ExamType } from "../../generated/prisma/enums.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import { isAdmin } from "../assignments/authorization.service.js";
@@ -136,10 +137,9 @@ export async function listAssessmentsForUser(
     academicYearId?: string;
     schoolClassId?: string;
     examId?: string;
-  }
+  },
+  prisma: Pick<PrismaClient, "subjectTeacherAssignment" | "assessment"> = getPrisma()
 ) {
-  const prisma = getPrisma();
-
   if (isAdmin(auth)) {
     return prisma.assessment.findMany({
       where: {

@@ -60,6 +60,15 @@ export interface TeacherClassAssignment {
   academicYear: { id: string; year: number; name: string };
 }
 
+export interface TeacherSubjectAssignment {
+  id: string;
+  isActive: boolean;
+  teacher: { id: string; fullName: string; employeeCode?: string | null };
+  schoolClass: { id: string; name: string };
+  subject: { id: string; name: string; code?: string | null };
+  academicYear: { id: string; year: number; name: string };
+}
+
 export interface TeacherItem {
   id: string;
   fullName: string;
@@ -69,6 +78,7 @@ export interface TeacherItem {
   isActive: boolean;
   user: { id: string; email: string; status: string };
   classTeacherAssignments?: TeacherClassAssignment[];
+  subjectTeacherAssignments?: TeacherSubjectAssignment[];
 }
 
 export interface StudentItem {
