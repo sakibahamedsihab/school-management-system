@@ -1,5 +1,6 @@
 import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
+import type { PrismaClient } from "../../generated/prisma/client.js";
 import type {
   AssignClassTeacherInput,
   AssignSubjectTeacherInput,
@@ -82,48 +83,115 @@ export async function listSubjectTeacherAssignments(filters: {
   });
 }
 
-export async function upsertSubjectTeacherAssignment(input: AssignSubjectTeacherInput) {
-  const prisma = getPrisma();
+type SubjectAssignmentDb = Pick<
+  PrismaClient,
+  "teacher" | "subject" | "subjectTeacherAssignment" | "exam" | "assessment"
+>;
+type SubjectAssignmentPrisma = SubjectAssignmentDb & Pick<PrismaClient, "$transaction">;
 
-  // Verify the subject belongs to the specified class
-  const subject = await prisma.subject.findUnique({
-    where: { id: input.subjectId },
-    select: { schoolClassId: true },
+async function ensureSubjectAssessments(
+  prisma: Pick<PrismaClient, "exam" | "assessment">,
+  subjectId: string,
+  academicYearId: string
+) {
+  const exams = await prisma.exam.findMany({
+    where: { academicYearId },
+    select: { id: true, maxMarksPerSubject: true },
   });
-  if (!subject) {
-    throw new AppError(404, "SUBJECT_NOT_FOUND", "Subject not found");
-  }
-  if (subject.schoolClassId !== input.schoolClassId) {
-    throw new AppError(
-      400,
-      "SUBJECT_CLASS_MISMATCH",
-      "The selected subject does not belong to the specified class"
-    );
-  }
+  if (exams.length === 0) return;
 
-  return prisma.subjectTeacherAssignment.upsert({
-    where: {
-      teacherId_subjectId_academicYearId: {
-        teacherId: input.teacherId,
-        subjectId: input.subjectId,
-        academicYearId: input.academicYearId,
-      },
-    },
-    update: { isActive: input.isActive, schoolClassId: input.schoolClassId },
-    create: input,
-    include: {
-      teacher: { select: { id: true, fullName: true, employeeCode: true } },
-      schoolClass: { select: { id: true, name: true } },
-      subject: { select: { id: true, name: true } },
-      academicYear: { select: { id: true, year: true, name: true } },
-    },
+  await prisma.assessment.createMany({
+    data: exams.map((exam) => ({
+      examId: exam.id,
+      subjectId,
+      maxMarks: exam.maxMarksPerSubject,
+    })),
+    skipDuplicates: true,
   });
 }
 
-export async function updateSubjectTeacherAssignmentStatus(id: string, isActive: boolean) {
-  const prisma = getPrisma();
-  return prisma.subjectTeacherAssignment.update({
-    where: { id },
-    data: { isActive },
+export async function upsertSubjectTeacherAssignment(
+  input: AssignSubjectTeacherInput,
+  prisma: SubjectAssignmentPrisma = getPrisma()
+) {
+
+  // Never trust the teacher ID supplied by the client without resolving its profile.
+  return prisma.$transaction(async (tx) => {
+    const teacher = await tx.teacher.findUnique({
+      where: { id: input.teacherId },
+      select: { id: true, isActive: true, user: { select: { status: true } } },
+    });
+    if (!teacher || !teacher.isActive || teacher.user.status !== "ACTIVE") {
+      throw new AppError(404, "TEACHER_NOT_FOUND", "Active teacher not found");
+    }
+
+    // Verify the subject belongs to the specified class
+    const subject = await tx.subject.findUnique({
+      where: { id: input.subjectId },
+      select: { schoolClassId: true },
+    });
+    if (!subject) {
+      throw new AppError(404, "SUBJECT_NOT_FOUND", "Subject not found");
+    }
+    if (subject.schoolClassId !== input.schoolClassId) {
+      throw new AppError(
+        400,
+        "SUBJECT_CLASS_MISMATCH",
+        "The selected subject does not belong to the specified class"
+      );
+    }
+
+    const assignment = await tx.subjectTeacherAssignment.upsert({
+      where: {
+        teacherId_subjectId_academicYearId: {
+          teacherId: input.teacherId,
+          subjectId: input.subjectId,
+          academicYearId: input.academicYearId,
+        },
+      },
+      update: { isActive: input.isActive, schoolClassId: input.schoolClassId },
+      create: input,
+      include: {
+        teacher: { select: { id: true, fullName: true, employeeCode: true } },
+        schoolClass: { select: { id: true, name: true } },
+        subject: { select: { id: true, name: true } },
+        academicYear: { select: { id: true, year: true, name: true } },
+      },
+    });
+    if (input.isActive) {
+      await ensureSubjectAssessments(tx, input.subjectId, input.academicYearId);
+    }
+    return assignment;
+  });
+}
+
+export async function updateSubjectTeacherAssignmentStatus(
+  id: string,
+  isActive: boolean,
+  prisma: SubjectAssignmentPrisma = getPrisma()
+) {
+  return prisma.$transaction(async (tx) => {
+    if (isActive) {
+      const existing = await tx.subjectTeacherAssignment.findUnique({
+        where: { id },
+        select: {
+          subjectId: true,
+          academicYearId: true,
+          teacher: { select: { isActive: true, user: { select: { status: true } } } },
+        },
+      });
+      if (!existing || !existing.teacher.isActive || existing.teacher.user.status !== "ACTIVE") {
+        throw new AppError(404, "TEACHER_NOT_FOUND", "Active teacher not found");
+      }
+    }
+
+    const assignment = await tx.subjectTeacherAssignment.update({
+      where: { id },
+      data: { isActive },
+    });
+    if (isActive) {
+      await ensureSubjectAssessments(tx, assignment.subjectId, assignment.academicYearId);
+    }
+    return assignment;
   });
 }
