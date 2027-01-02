@@ -1,5 +1,6 @@
 import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { sortMarksRoster } from "../../lib/student-sort.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import {
   assertCanAccessSubjectMarks,
@@ -117,7 +118,7 @@ export async function getAssessmentMarksRoster(auth: AuthContext, assessmentId: 
         },
       },
     },
-    orderBy: [{ rollNumber: "asc" }, { student: { fullName: "asc" } }],
+    orderBy: [{ student: { studentCode: "asc" } }, { studentId: "asc" }],
   });
 
   return {
@@ -130,7 +131,7 @@ export async function getAssessmentMarksRoster(auth: AuthContext, assessmentId: 
       exam: assessment.exam,
       subject: assessment.subject,
     },
-    roster: enrollments.map((enrollment) => {
+    roster: sortMarksRoster(enrollments).map((enrollment) => {
       const mark = enrollment.marks[0] ?? null;
       return {
         enrollmentId: enrollment.id,

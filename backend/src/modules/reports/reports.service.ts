@@ -2,6 +2,7 @@ import type { ExamType } from "../../generated/prisma/enums.js";
 import { SCHOOL_INFO } from "../../config/school.js";
 import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { compareStudentIds } from "../../lib/student-sort.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import { assertCanAccessClassAttendance, isAdmin } from "../assignments/authorization.service.js";
 import {
@@ -62,7 +63,7 @@ export async function getAdmitCardsPreviewData(params: {
           select: { name: true },
         },
       },
-      orderBy: [{ student: { studentCode: "asc" } }, { student: { fullName: "asc" } }],
+      orderBy: [{ student: { studentCode: "asc" } }, { studentId: "asc" }],
     }),
   ]);
 
@@ -74,7 +75,7 @@ export async function getAdmitCardsPreviewData(params: {
   }
 
   const cards = buildAdmitCardList(
-    enrollments.map((enrollment) => ({
+    [...enrollments].sort((a, b) => compareStudentIds(a.student, b.student)).map((enrollment) => ({
       enrollmentId: enrollment.id,
       studentId: enrollment.student.id,
       studentCode: enrollment.student.studentCode,

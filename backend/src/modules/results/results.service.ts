@@ -1,6 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { compareStudentIds } from "../../lib/student-sort.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import {
   assignMeritPositions,
@@ -187,7 +188,7 @@ export async function listPublishedResults(filters: {
   enrollmentId?: string;
 }) {
   const prisma = getPrisma();
-  return prisma.publishedResult.findMany({
+  const rows = await prisma.publishedResult.findMany({
     where: {
       ...(filters.academicYearId ? { academicYearId: filters.academicYearId } : {}),
       ...(filters.enrollmentId ? { enrollmentId: filters.enrollmentId } : {}),
@@ -208,6 +209,7 @@ export async function listPublishedResults(filters: {
       academicYear: { select: { id: true, year: true, name: true } },
     },
   });
+  return rows.sort((a, b) => compareStudentIds(a.enrollment.student, b.enrollment.student) || b.version - a.version);
 }
 
 export async function recalculateClassMeritPositions(
