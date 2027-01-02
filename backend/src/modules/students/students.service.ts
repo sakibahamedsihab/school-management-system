@@ -2,6 +2,7 @@ import { AppError } from "../../lib/errors.js";
 import { buildPaginatedResult, type PaginationParams } from "../../lib/pagination.js";
 import { verifyPassword } from "../../lib/password.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { compareStudentIds, sortByStudentId } from "../../lib/student-sort.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import type {
@@ -31,6 +32,8 @@ type PromotionPrisma = Pick<
   "enrollment" | "academicYear" | "schoolClass" | "$transaction"
 >;
 type PromotionPreviewPrisma = Pick<PrismaClient, "enrollment" | "academicYear" | "schoolClass">;
+type StudentListPrisma = Pick<PrismaClient, "student">;
+type EnrollmentListPrisma = Pick<PrismaClient, "enrollment">;
 
 const CLASS_PROGRESSION_CODES = [
   "PLAY",
@@ -76,10 +79,9 @@ export async function listStudents(
     schoolClassId?: string;
     academicYearId?: string;
     isActive?: boolean;
-  }
+  },
+  prisma: StudentListPrisma = getPrisma()
 ) {
-  const prisma = getPrisma();
-
   const where = {
     ...(filters.isActive !== undefined ? { isActive: filters.isActive } : {}),
     ...(filters.search
@@ -106,9 +108,6 @@ export async function listStudents(
   const [items, total] = await Promise.all([
     prisma.student.findMany({
       where,
-      skip: params.skip,
-      take: params.take,
-      orderBy: { fullName: "asc" },
       include: {
         enrollments: {
           orderBy: { academicYear: { year: "desc" } },
@@ -121,8 +120,7 @@ export async function listStudents(
     }),
     prisma.student.count({ where }),
   ]);
-
-  return buildPaginatedResult(items, total, params);
+  return buildPaginatedResult(sortByStudentId(items).slice(params.skip, params.skip + params.take), total, params);
 }
 
 export async function getStudentById(id: string) {
@@ -369,9 +367,8 @@ export async function listEnrollments(filters: {
   academicYearId?: string;
   schoolClassId?: string;
   studentId?: string;
-}) {
-  const prisma = getPrisma();
-  return prisma.enrollment.findMany({
+}, prisma: EnrollmentListPrisma = getPrisma()) {
+  const rows = await prisma.enrollment.findMany({
     where: {
       ...(filters.academicYearId ? { academicYearId: filters.academicYearId } : {}),
       ...(filters.schoolClassId ? { schoolClassId: filters.schoolClassId } : {}),
@@ -382,8 +379,9 @@ export async function listEnrollments(filters: {
       schoolClass: { select: { id: true, name: true, displayOrder: true } },
       academicYear: { select: { id: true, year: true, name: true } },
     },
-    orderBy: [{ rollNumber: "asc" }, { student: { fullName: "asc" } }],
+    orderBy: [{ student: { studentCode: "asc" } }, { studentId: "asc" }],
   });
+  return rows.sort((a, b) => compareStudentIds(a.student, b.student));
 }
 
 export async function createEnrollment(
@@ -454,9 +452,9 @@ export async function getPromotionPreview(
     where: { academicYearId: sourceYear.id, status: "ACTIVE" },
     include: {
       student: { select: { id: true, studentCode: true, fullName: true } },
-      schoolClass: { select: { id: true, name: true, code: true } },
+      schoolClass: { select: { id: true, name: true, code: true, displayOrder: true } },
     },
-    orderBy: [{ schoolClass: { displayOrder: "asc" } }, { rollNumber: "asc" }, { student: { fullName: "asc" } }],
+    orderBy: [{ schoolClass: { displayOrder: "asc" } }, { student: { studentCode: "asc" } }, { studentId: "asc" }],
   });
   const studentIds = sourceEnrollments.map((enrollment) => enrollment.studentId);
   const [targetEnrollments, activeClasses] = await Promise.all([
@@ -475,7 +473,9 @@ export async function getPromotionPreview(
   return {
     sourceAcademicYear: sourceYear,
     targetAcademicYear: targetYear,
-    items: sourceEnrollments.map((enrollment) => {
+    items: [...sourceEnrollments].sort((a, b) =>
+      a.schoolClass.displayOrder - b.schoolClass.displayOrder || compareStudentIds(a.student, b.student)
+    ).map((enrollment) => {
       if (alreadyEnrolled.has(enrollment.studentId)) {
         return {
           sourceEnrollment: enrollment,

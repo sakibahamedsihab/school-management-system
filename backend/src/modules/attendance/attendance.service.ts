@@ -1,5 +1,6 @@
 import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { sortAttendanceRoster } from "../../lib/student-sort.js";
 import type { AuthContext } from "../../middleware/auth.js";
 import {
   assertCanAccessClassAttendance,
@@ -124,7 +125,7 @@ export async function getClassAttendanceRoster(
           },
         },
       },
-      orderBy: [{ rollNumber: "asc" }, { student: { fullName: "asc" } }],
+      orderBy: [{ student: { studentCode: "asc" } }, { studentId: "asc" }],
     }),
     prisma.attendanceSession.findUnique({
       where: {
@@ -152,7 +153,7 @@ export async function getClassAttendanceRoster(
           canTeacherEdit: canEdit,
         }
       : null,
-    roster: enrollments.map((enrollment) => ({
+    roster: sortAttendanceRoster(enrollments).map((enrollment) => ({
       enrollmentId: enrollment.id,
       studentId: enrollment.student.id,
       studentCode: enrollment.student.studentCode,

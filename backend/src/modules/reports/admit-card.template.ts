@@ -1,5 +1,6 @@
 import type { ExamType } from "../../generated/prisma/enums.js";
 import { SCHOOL_INFO } from "../../config/school.js";
+import { compareStudentIds } from "../../lib/student-sort.js";
 
 export interface AdmitCardStudentInput {
   enrollmentId: string;
@@ -13,6 +14,7 @@ export interface AdmitCardStudentInput {
 export interface AdmitCardData {
   enrollmentId: string;
   studentId: string;
+  studentCode: string;
   fullName: string;
   classLabelBn: string;
   rollDigits: string | null;
@@ -70,8 +72,8 @@ export function getClassLabelBn(className: string): string {
  *   "S-2026-003" -> "03"
  * Returns null if Student ID has no trailing digits.
  */
-export function deriveRollNumberFromStudentCode(studentCode: string): string | null {
-  const trimmed = studentCode.trim();
+export function deriveRollNumberFromStudentCode(studentCode: string | null | undefined): string | null {
+  const trimmed = typeof studentCode === "string" ? studentCode.trim() : "";
   const match = trimmed.match(/(\d+)$/);
   if (!match) {
     return null;
@@ -99,6 +101,7 @@ export function buildAdmitCardList(inputs: AdmitCardStudentInput[]): AdmitCardDa
     cards.push({
       enrollmentId: item.enrollmentId,
       studentId: item.studentId,
+      studentCode: item.studentCode,
       fullName: trimmedName || "—",
       classLabelBn: classLabelBn || "—",
       rollDigits,
@@ -107,18 +110,7 @@ export function buildAdmitCardList(inputs: AdmitCardStudentInput[]): AdmitCardDa
     });
   }
 
-  // Sort by derived roll number ascending, then student name
-  return cards.sort((a, b) => {
-    if (a.rollDigits !== null && b.rollDigits !== null) {
-      const cmp = a.rollDigits.localeCompare(b.rollDigits);
-      if (cmp !== 0) return cmp;
-    } else if (a.rollDigits !== null) {
-      return -1;
-    } else if (b.rollDigits !== null) {
-      return 1;
-    }
-    return a.fullName.localeCompare(b.fullName);
-  });
+  return cards.sort((a, b) => compareStudentIds(a, b));
 }
 
 export function paginateCards<T>(items: T[], perPage = 10): T[][] {

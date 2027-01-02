@@ -3,7 +3,38 @@ import { describe, it } from "node:test";
 import { AppError } from "../../lib/errors.js";
 import { requireAdmin } from "../../middleware/authorize.js";
 import type { CreateStudentInput, PromoteStudentInput } from "./students.schema.js";
-import { createEnrollment, createStudent, getPromotionPreview, promoteStudent } from "./students.service.js";
+import { createEnrollment, createStudent, getPromotionPreview, listEnrollments, listStudents, promoteStudent } from "./students.service.js";
+
+describe("Student ID ordered lists", () => {
+  it("sorts the complete filtered student set before paginating", async () => {
+    const rows = ["nine-10", "nine-02", "nine-01", "nine-09"].map((studentCode, i) => ({
+      id: `id-${i}`, studentCode, fullName: studentCode, enrollments: [],
+    }));
+    let query: Record<string, unknown> | undefined;
+    const prisma = { student: {
+      findMany: async (args: Record<string, unknown>) => { query = args; return rows; },
+      count: async () => rows.length,
+    } };
+    const params = (page: number) => ({ page, pageSize: 2, skip: (page - 1) * 2, take: 2 });
+    const filters = { search: "nine", schoolClassId: "class-9", academicYearId: "year-1" };
+    const page1 = await listStudents(params(1), filters, prisma as never);
+    const page2 = await listStudents(params(2), filters, prisma as never);
+    assert.deepEqual(page1.items.map(x => x.studentCode), ["nine-01", "nine-02"]);
+    assert.deepEqual(page2.items.map(x => x.studentCode), ["nine-09", "nine-10"]);
+    assert.equal(query?.skip, undefined);
+    assert.equal(query?.take, undefined);
+    assert.ok(query?.where);
+  });
+
+  it("sorts enrollment lists by numeric Student ID", async () => {
+    const rows = ["S-10", "S-9"].map((studentCode, i) => ({
+      id: `enr-${i}`, studentId: `stu-${i}`, student: { id: `stu-${i}`, studentCode },
+    }));
+    const prisma = { enrollment: { findMany: async () => rows } };
+    const result = await listEnrollments({}, prisma as never);
+    assert.deepEqual(result.map(x => x.student.studentCode), ["S-9", "S-10"]);
+  });
+});
 
 const newStudentInput: CreateStudentInput = {
   studentCode: "S-2027-001",
@@ -242,6 +273,29 @@ describe("student enrollment creation", () => {
 });
 
 describe("academic year enrollment promotion", () => {
+  it("keeps class grouping and sorts Student IDs numerically within each class", async () => {
+    const rows = [
+      { id: "e10", studentId: "s10", schoolClassId: "c9", rollNumber: 10, student: { id: "s10", studentCode: "nine-10", fullName: "Ten" }, schoolClass: { id: "c9", name: "Class 9", code: "CLASS_9", displayOrder: 9 } },
+      { id: "e2", studentId: "s2", schoolClassId: "c2", rollNumber: 2, student: { id: "s2", studentCode: "two-02", fullName: "Two" }, schoolClass: { id: "c2", name: "Class 2", code: "CLASS_2", displayOrder: 2 } },
+      { id: "e09", studentId: "s09", schoolClassId: "c9", rollNumber: 9, student: { id: "s09", studentCode: "nine-09", fullName: "Nine" }, schoolClass: { id: "c9", name: "Class 9", code: "CLASS_9", displayOrder: 9 } },
+      { id: "e1", studentId: "s1", schoolClassId: "c2", rollNumber: 1, student: { id: "s1", studentCode: "two-01", fullName: "One" }, schoolClass: { id: "c2", name: "Class 2", code: "CLASS_2", displayOrder: 2 } },
+    ];
+    let reads = 0;
+    const prisma = {
+      academicYear: { findMany: async () => [
+        { id: "from", year: 2026, name: "2026" }, { id: "to", year: 2027, name: "2027" },
+      ] },
+      enrollment: { findMany: async () => ++reads === 1 ? rows : [] },
+      schoolClass: { findMany: async () => [
+        { id: "c3", name: "Class 3", code: "CLASS_3" }, { id: "c10", name: "Class 10", code: "CLASS_10" },
+      ] },
+    };
+    const result = await getPromotionPreview("from", "to", prisma as never);
+    assert.deepEqual(result.items.map(x => x.sourceEnrollment.id), ["e1", "e2", "e09", "e10"]);
+    assert.deepEqual(result.items.map(x => x.action), ["PROMOTE", "PROMOTE", "PROMOTE", "PROMOTE"]);
+    assert.ok(result.items.every(x => x.canProcess));
+  });
+
   it("previews next-class and graduation decisions without writing records", async () => {
     const activeEnrollments = [
       {
